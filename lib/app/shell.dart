@@ -22,6 +22,7 @@ import '../features/playback/presentation/playback_snapshot_builder.dart';
 import '../features/search/presentation/search_category_bar.dart';
 import '../features/search/presentation/search_entry_header.dart';
 import '../core/presentation/workspace_activity.dart';
+import '../core/presentation/foldable_display_scope.dart';
 import '../core/presentation/television_scope.dart';
 import '../core/presentation/television_playback_scope.dart';
 import '../core/presentation/mobile_playback_status_bar.dart';
@@ -50,6 +51,7 @@ import '../shared/ui/featured_selection_scope.dart';
 import '../shared/ui/playback_navigation.dart';
 import '../shared/ui/workspace_link.dart';
 import '../shared/ui/app_dialog.dart';
+import '../shared/ui/liquid_glass.dart';
 import '../shared/ui/paging_tab_strip.dart';
 import '../shared/ui/page_tab_style.dart';
 import '../shared/ui/page_toolbar.dart';
@@ -240,6 +242,7 @@ typedef _TabClick = ({
 final class _BiliAppShellState extends State<BiliAppShell>
     with WidgetsBindingObserver {
   static const _bottomNavigationHeight = 52.0;
+  static const _liquidGlassBottomNavigationHeight = 68.0;
   static const _bottomNavigationIconSize = 16.0;
   static const _sidebarRailWidth = 76.0;
   static final _navigationButtonStyle = desktopCaptionButtonStyle.copyWith(
@@ -324,12 +327,18 @@ final class _BiliAppShellState extends State<BiliAppShell>
     if (!_compactChannels) WorkspaceSection.settings,
   ];
 
+  bool get _liquidGlass => !_television && LiquidGlassScope.isEnabled(context);
+
   bool _usesBottomNavigation(double width) {
     if (_television) return false;
     final compact = _compactLayout(width);
     if (_mobile && compact) return true;
+    final breakpoint = FoldableDisplayScope.effectiveNavigationBarBreakpoint(
+      context,
+      widget.navigationBarBreakpoint,
+    );
     return switch (widget.navigationBarMode) {
-      NavigationBarMode.automatic => width < widget.navigationBarBreakpoint,
+      NavigationBarMode.automatic => width < breakpoint,
       NavigationBarMode.bottom => true,
       NavigationBarMode.sidebar => false,
     };
@@ -1206,11 +1215,23 @@ final class _BiliAppShellState extends State<BiliAppShell>
                   !(_gestureDestination?.id == tab.id &&
                       (_gestureSource?.isPlayback ?? false) &&
                       !_workspace.hasPlaybackHistory)
-              ? FloatingActionButton.small(
-                  tooltip: '返回播放',
-                  onPressed: () => _selectTab(_workspace.playbackId!),
-                  child: const Icon(Icons.play_arrow_rounded),
-                )
+              ? (_liquidGlass
+                    ? LiquidGlassInteractivePill(
+                        tooltip: '返回播放',
+                        onTap: () => _selectTab(_workspace.playbackId!),
+                        variant: LiquidGlassVariant.prominent,
+                        padding: const EdgeInsets.all(11),
+                        child: Icon(
+                          Icons.play_arrow_rounded,
+                          color: Theme.of(context).colorScheme.primary,
+                          size: 22,
+                        ),
+                      )
+                    : FloatingActionButton.small(
+                        tooltip: '返回播放',
+                        onPressed: () => _selectTab(_workspace.playbackId!),
+                        child: const Icon(Icons.play_arrow_rounded),
+                      ))
               : null,
           body: LayoutBuilder(
             builder: (context, constraints) {
@@ -1335,12 +1356,16 @@ final class _BiliAppShellState extends State<BiliAppShell>
                     ),
                 ],
               ];
+              final glass = _liquidGlass;
               return BottomNavigationScrollRegion(
                 destination: (tab.id, tab.location),
                 navigation: bottomNavigation
                     ? _bottomNavigation(context)
                     : null,
-                navigationHeight: _bottomNavigationHeight,
+                navigationHeight: glass
+                    ? _liquidGlassBottomNavigationHeight
+                    : _bottomNavigationHeight,
+                overlayNavigation: glass,
                 // Scaffold removes the keyboard insets from its body's MediaQuery.
                 keyboardOpen: View.of(context).viewInsets.bottom > 0,
                 manualToggle: tab.isFeatured,
@@ -2202,6 +2227,10 @@ final class _BiliAppShellState extends State<BiliAppShell>
 
   Widget _sideNavigation(BuildContext context, {required bool extended}) {
     final colors = Theme.of(context).colorScheme;
+    final glass = _liquidGlass;
+    final glassTokens =
+        Theme.of(context).extension<BiliGlassTheme>() ??
+        BiliGlassTheme.forBrightness(Theme.of(context).brightness);
     final section = sectionForLocation(
       _frameTab(context).location,
       compact: _compactChannels,
@@ -2284,11 +2313,15 @@ final class _BiliAppShellState extends State<BiliAppShell>
       child: Tooltip(
         message: label,
         child: Material(
-          color: selected ? colors.primaryContainer : Colors.transparent,
-          borderRadius: BorderRadius.circular(12),
+          color: selected
+              ? (glass
+                    ? glassTokens.activeIndicatorTint
+                    : colors.primaryContainer)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(glass ? 16 : 12),
           child: InkWell(
             key: key,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(glass ? 16 : 12),
             onTap: onTap,
             child: Semantics(
               label: iconOnly ? label : null,
@@ -2370,7 +2403,7 @@ final class _BiliAppShellState extends State<BiliAppShell>
         ),
       ),
     );
-    return LayoutBuilder(
+    final content = LayoutBuilder(
       builder: (context, constraints) {
         final compactTools = constraints.maxHeight < 430;
         return Column(
@@ -2483,6 +2516,15 @@ final class _BiliAppShellState extends State<BiliAppShell>
         );
       },
     );
+    if (!glass) return content;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 4, 4, 12),
+      child: LiquidGlassSurface(
+        borderRadius: BorderRadius.circular(24),
+        variant: LiquidGlassVariant.regular,
+        child: content,
+      ),
+    );
   }
 
   Widget _bottomNavigation(BuildContext context) {
@@ -2493,7 +2535,14 @@ final class _BiliAppShellState extends State<BiliAppShell>
       compact: _compactChannels,
     );
     if (!sections.contains(selected)) {
-      return _unselectedBottomNavigation(context, sections);
+      return _liquidGlass
+          ? _liquidGlassBottomNavigation(
+              context,
+              sections: sections,
+              selected: null,
+              atSelectedDestination: false,
+            )
+          : _unselectedBottomNavigation(context, sections);
     }
     // A highlighted group can include other pages, such as history under
     // Mine. Featured explicitly refreshes when re-selected.
@@ -2503,6 +2552,14 @@ final class _BiliAppShellState extends State<BiliAppShell>
       WorkspaceSection.settings => tab.isSettings,
       _ => tab.isBrowse,
     };
+    if (_liquidGlass) {
+      return _liquidGlassBottomNavigation(
+        context,
+        sections: sections,
+        selected: selected,
+        atSelectedDestination: atSelectedDestination,
+      );
+    }
     return NavigationBar(
       key: const ValueKey('workspace-bottom-navigation'),
       animationDuration: shouldReduceMotion(context)
@@ -2536,6 +2593,117 @@ final class _BiliAppShellState extends State<BiliAppShell>
             label: item.label,
           ),
       ],
+    );
+  }
+
+  Widget _liquidGlassBottomNavigation(
+    BuildContext context, {
+    required List<WorkspaceSection> sections,
+    required WorkspaceSection? selected,
+    required bool atSelectedDestination,
+  }) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final glassTokens =
+        theme.extension<BiliGlassTheme>() ??
+        BiliGlassTheme.forBrightness(theme.brightness);
+    final reduceMotion = shouldReduceMotion(context);
+    return Align(
+      key: const ValueKey('workspace-bottom-navigation'),
+      alignment: Alignment.bottomCenter,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: LiquidGlassSurface(
+            capsule: true,
+            variant: LiquidGlassVariant.regular,
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            child: SizedBox(
+              height: 48,
+              child: Row(
+                children: [
+                  for (final item in sections)
+                    Expanded(
+                      child: Builder(
+                        builder: (context) {
+                          final isSelected = item == selected;
+                          return Tooltip(
+                            message: item.label,
+                            child: Semantics(
+                              selected: isSelected,
+                              button: true,
+                              label: item.label,
+                              child: InkWell(
+                                key: ValueKey('workspace-bottom-${item.name}'),
+                                borderRadius: BorderRadius.circular(24),
+                                onTap: () {
+                                  if (!isSelected || !atSelectedDestination) {
+                                    _selectSection(item, compact: true);
+                                  }
+                                },
+                                child: AnimatedContainer(
+                                  duration: reduceMotion
+                                      ? Duration.zero
+                                      : const Duration(milliseconds: 220),
+                                  curve: Curves.easeOutCubic,
+                                  decoration: BoxDecoration(
+                                    color: isSelected
+                                        ? glassTokens.activeIndicatorTint
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(24),
+                                  ),
+                                  child: Center(
+                                    child: ExcludeSemantics(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            _sectionIcon(
+                                              item,
+                                              selected: isSelected,
+                                            ),
+                                            size: _bottomNavigationIconSize + 2,
+                                            color: isSelected
+                                                ? colors.primary
+                                                : colors.onSurfaceVariant,
+                                          ),
+                                          const SizedBox(height: 1),
+                                          MediaQuery.withClampedTextScaling(
+                                            maxScaleFactor: 1.3,
+                                            child: Text(
+                                              item.label,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: _bottomNavigationLabelStyle
+                                                  .copyWith(
+                                                    fontWeight: isSelected
+                                                        ? FontWeight.w600
+                                                        : FontWeight.w400,
+                                                    color: isSelected
+                                                        ? colors.primary
+                                                        : colors
+                                                              .onSurfaceVariant,
+                                                  ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 

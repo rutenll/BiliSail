@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../features/settings/domain/app_settings.dart';
+import '../shared/ui/liquid_glass.dart';
 
 abstract final class BiliTheme {
   static const accent = Color(0xFFD94B68);
@@ -76,6 +77,7 @@ abstract final class BiliTheme {
       hoverColor: primary.withValues(alpha: 0.045),
       focusColor: primary.withValues(alpha: 0.1),
       splashColor: primary.withValues(alpha: 0.08),
+      extensions: [BiliGlassTheme.forBrightness(brightness)],
     );
     final controlShape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(10),

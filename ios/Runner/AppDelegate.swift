@@ -10,6 +10,7 @@ import UIKit
   private var playerBattery: FlutterMethodChannel?
   private var downloadPhotos: DownloadPhotosHandler?
   private var deviceOrientation: DeviceOrientationHandler?
+  private var foldableDisplay: FoldableDisplayHandler?
   private var liveNetworkChannel: FlutterMethodChannel?
   private var appIconChannel: FlutterMethodChannel?
   private var systemMediaVolume: SystemMediaVolumeHandler?
@@ -58,6 +59,9 @@ import UIKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "BiliSailAppleVideo") {
       AppleVideoSurface.register(registrar: registrar)
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "BiliSailLiquidGlass") {
+      LiquidGlassPlatformViewFactory.register(registrar: registrar)
+    }
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     let channel = FlutterMethodChannel(name: "bilisail/app_icon", binaryMessenger: engineBridge.applicationRegistrar.messenger())
     channel.setMethodCallHandler { call, result in
@@ -105,6 +109,11 @@ import UIKit
     liveNetworkChannel = network
     appIconChannel = channel
     deviceOrientation = DeviceOrientationHandler(messenger: engineBridge.applicationRegistrar.messenger())
+    foldableDisplay = FoldableDisplayHandler(
+      messenger: engineBridge.applicationRegistrar.messenger()
+    ) { [weak self] in
+      self?.deviceOrientation?.resetBaseline()
+    }
   }
 }
 

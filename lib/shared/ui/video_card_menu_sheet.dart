@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/presentation/workspace_activity.dart';
 import '../../domain/video.dart';
 import '../../features/video/domain/video_card_interactions.dart';
+import 'liquid_glass.dart';
 import 'video_card_interaction_scope.dart';
 
 Future<T?> showVideoCardMenuSheet<T>(
@@ -10,23 +11,36 @@ Future<T?> showVideoCardMenuSheet<T>(
   List<({T value, IconData icon, String label})> actions,
 ) {
   var selecting = false;
+  final glass = LiquidGlassScope.isEnabled(context);
   return showModalBottomSheet<T>(
     context: context,
     useSafeArea: true,
     isScrollControlled: true,
-    showDragHandle: true,
-    backgroundColor: Theme.of(context).colorScheme.surface,
+    showDragHandle: !glass,
+    backgroundColor: glass
+        ? Colors.transparent
+        : Theme.of(context).colorScheme.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
     ),
     clipBehavior: Clip.antiAlias,
-    builder: (context) => SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+    builder: (context) {
+      final list = SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(12, glass ? 8 : 0, 12, 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (glass)
+              Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 8),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant
+                      .withValues(alpha: 0.4),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
             for (final action in actions)
               ListTile(
                 leading: Icon(action.icon),
@@ -42,8 +56,22 @@ Future<T?> showVideoCardMenuSheet<T>(
               ),
           ],
         ),
-      ),
-    ),
+      );
+      if (glass) {
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            child: LiquidGlassSurface(
+              borderRadius: BorderRadius.circular(24),
+              variant: LiquidGlassVariant.prominent,
+              child: list,
+            ),
+          ),
+        );
+      }
+      return SafeArea(top: false, child: list);
+    },
   );
 }
 

@@ -4,6 +4,8 @@ import 'package:bili_player/bili_player.dart';
 import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/platform/foldable_display.dart';
+import '../../core/presentation/foldable_display_scope.dart';
 import '../../core/presentation/workspace_activity.dart';
 import '../../domain/responsive_layout_settings.dart';
 import 'collapsed_playback_header.dart';
@@ -93,6 +95,60 @@ class _PlaybackPageLayoutState extends State<PlaybackPageLayout> {
 
   Widget _layout(BuildContext context, BoxConstraints bounds, double collapse) {
     _lastAction = widget.collapsedAction ?? _lastAction;
+    final foldable = FoldableDisplayScope.of(context);
+    // Half-folded tabletop flex mode: place unobstructed video on the top
+    // screen half, keep the physical fold clear, and anchor info/comments below.
+    if (foldable.isTabletopPose &&
+        !widget.listening &&
+        widget.showInfo &&
+        bounds.maxHeight.isFinite &&
+        bounds.maxHeight >= 360) {
+      final hinge = foldable.horizontalDivision!;
+      final hingeRect = hinge.paddedRect;
+      final hingeGap = math.max(
+        hingeRect.height,
+        FoldableDisplayState.minimumHingeGap,
+      );
+      final topHeight = hingeRect.top
+          .clamp(140.0, math.max(140.0, bounds.maxHeight - hingeGap - 160.0))
+          .toDouble();
+      final bottomHeight = math.max(
+        1.0,
+        bounds.maxHeight - topHeight - hingeGap,
+      );
+      return Column(
+        key: const ValueKey('playback-tabletop-layout'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: topHeight,
+            child: PlaybackInfoScope.player(
+              wide: false,
+              showInfo: true,
+              tooltip: widget.toggleTooltip,
+              onToggle: widget.toggleInfo,
+              player: widget.player,
+            ),
+          ),
+          SizedBox(
+            height: hingeGap,
+            child: ColoredBox(
+              color: Theme.of(context).colorScheme.surfaceContainerLowest,
+            ),
+          ),
+          SizedBox(
+            height: bottomHeight,
+            child: WorkspaceActivity(
+              active: WorkspaceActivity.isActive(context),
+              previewing:
+                  WorkspaceActivity.isVisible(context) &&
+                  !WorkspaceActivity.isActive(context),
+              child: widget.info,
+            ),
+          ),
+        ],
+      );
+    }
     // Scaffold already consumes the keyboard inset from the body constraints
     // and clears MediaQuery.viewInsets there. Read the view only to switch
     // layout policy; never subtract the inset a second time.
@@ -133,13 +189,30 @@ class _PlaybackPageLayoutState extends State<PlaybackPageLayout> {
         expanded = maxHeight;
       }
     }
-    final sidebarWidth = PlaybackSplitLayout.sidebarWidthFor(
+    var sidebarWidth = PlaybackSplitLayout.sidebarWidthFor(
       bounds.maxWidth,
       widget.sidebarWidth,
     );
+    var hingeGap = 0.0;
+    final verticalHinge = foldable.verticalDivision;
+    if (widget.wide && widget.showInfo && verticalHinge != null) {
+      final hingeRect = verticalHinge.paddedRect;
+      final gap = math.max(
+        hingeRect.width,
+        FoldableDisplayState.minimumHingeGap,
+      );
+      final rightSpace = bounds.maxWidth - (hingeRect.left + gap);
+      if (hingeRect.left >= 280 && rightSpace >= 280) {
+        hingeGap = gap;
+        sidebarWidth = rightSpace.clamp(
+          ResponsiveLayoutSettings.minPlaybackSidebarWidth,
+          ResponsiveLayoutSettings.maxPlaybackSidebarWidth,
+        );
+      }
+    }
     final infoWidth = widget.wide ? sidebarWidth : bounds.maxWidth;
     final playerWidth = widget.wide && widget.showInfo
-        ? math.max(0.0, bounds.maxWidth - infoWidth)
+        ? math.max(0.0, bounds.maxWidth - infoWidth - hingeGap)
         : bounds.maxWidth;
     final toolbarRange = math.max(0.0, collapsed - kToolbarHeight);
     final minimum = widget.wide || !widget.showInfo || widget.listening
@@ -167,7 +240,7 @@ class _PlaybackPageLayoutState extends State<PlaybackPageLayout> {
       dimensions: dimensions,
       contentKey: widget.contentKey,
       summaryIdentity: widget.summaryIdentity ?? widget.contentKey,
-      infoWidth: sidebarWidth,
+      infoWidth: sidebarWidth + hingeGap,
       minimumDescriptionSpace: widget.minimumDescriptionSpace,
       summaryBuilder: widget.summaryBuilder,
       builder: (context, bottomHeight, bottomSummary) => AnimatedBuilder(

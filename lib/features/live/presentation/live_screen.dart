@@ -13,6 +13,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/platform/foldable_display.dart';
+import '../../../core/presentation/foldable_display_scope.dart';
 import '../../../core/presentation/workspace_activity.dart';
 import '../../../domain/responsive_layout_settings.dart';
 import '../../../domain/user.dart';
@@ -436,12 +438,94 @@ class _LiveScreenState extends ConsumerState<LiveScreen>
     return PlaybackLayoutBuilder(
       builder: (context, constraints, listening) {
         final layout = ResponsiveLayoutScope.of(context);
-        final wide = constraints.maxWidth >= layout.playbackSideBySideWidth;
-        final sidebarWidth = PlaybackSplitLayout.sidebarWidthFor(
+        final foldable = FoldableDisplayScope.of(context);
+        final sideBySideWidth =
+            FoldableDisplayScope.effectivePlaybackSideBySideWidth(
+              context,
+              layout.playbackSideBySideWidth,
+            );
+        final wide = constraints.maxWidth >= sideBySideWidth;
+        var sidebarWidth = PlaybackSplitLayout.sidebarWidthFor(
           constraints.maxWidth,
           layout.playbackSidebarWidth,
         );
+        var hingeGap = 0.0;
+        final verticalHinge = foldable.verticalDivision;
+        if (wide && _infoVisible && verticalHinge != null) {
+          final hingeRect = verticalHinge.paddedRect;
+          final gap = math.max(
+            hingeRect.width,
+            FoldableDisplayState.minimumHingeGap,
+          );
+          final rightSpace = constraints.maxWidth - (hingeRect.left + gap);
+          if (hingeRect.left >= 280 && rightSpace >= 280) {
+            hingeGap = gap;
+            sidebarWidth = rightSpace.clamp(
+              ResponsiveLayoutSettings.minPlaybackSidebarWidth,
+              ResponsiveLayoutSettings.maxPlaybackSidebarWidth,
+            );
+          }
+        }
         _wide = wide;
+        if (foldable.isTabletopPose &&
+            !listening &&
+            _infoVisible &&
+            constraints.maxHeight.isFinite &&
+            constraints.maxHeight >= 360) {
+          final hinge = foldable.horizontalDivision!;
+          final hingeRect = hinge.paddedRect;
+          final tabletopGap = math.max(
+            hingeRect.height,
+            FoldableDisplayState.minimumHingeGap,
+          );
+          final topHeight = hingeRect.top
+              .clamp(
+                140.0,
+                math.max(140.0, constraints.maxHeight - tabletopGap - 160.0),
+              )
+              .toDouble();
+          final bottomHeight = math.max(
+            1.0,
+            constraints.maxHeight - topHeight - tabletopGap,
+          );
+          return Column(
+            key: const ValueKey('live-tabletop-layout'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: topHeight,
+                child: PlaybackInfoScope.player(
+                  wide: false,
+                  showInfo: true,
+                  tooltip: '收起直播信息',
+                  onToggle: () =>
+                      setState(() => _infoVisibilityOverride = !_infoVisible),
+                  player: player,
+                ),
+              ),
+              SizedBox(
+                height: tabletopGap,
+                child: ColoredBox(
+                  color: Theme.of(context).colorScheme.surfaceContainerLowest,
+                ),
+              ),
+              SizedBox(
+                height: bottomHeight,
+                child: Builder(
+                  builder: (context) => room != null
+                      ? _sidebar(context, room, controller)
+                      : switch (page.message) {
+                          final message? => StateView.error(
+                            message: message,
+                            onAction: controller.load,
+                          ),
+                          null => const StateView.loading(message: '正在加载直播间…'),
+                        },
+                ),
+              ),
+            ],
+          );
+        }
         return PlaybackLayoutSnapshot(
           builder: (context, dimensions, _) => PlaybackSplitLayout(
             page: PlaybackSplitPage.live,
@@ -450,7 +534,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen>
             dimensions: room?.isLive == false ? null : dimensions,
             contentKey: id,
             summaryIdentity: room ?? id,
-            infoWidth: sidebarWidth,
+            infoWidth: sidebarWidth + hingeGap,
             summaryBuilder: room == null
                 ? null
                 : (context, {required measuring}) => LiveRoomHeader(
@@ -463,7 +547,10 @@ class _LiveScreenState extends ConsumerState<LiveScreen>
             builder: (context, maxSummaryHeight, bottomSummary) {
               final showInfo = _infoVisible;
               final playerWidth = showInfo && wide
-                  ? math.max(0.0, constraints.maxWidth - sidebarWidth)
+                  ? math.max(
+                      0.0,
+                      constraints.maxWidth - sidebarWidth - hingeGap,
+                    )
                   : constraints.maxWidth;
               final compactAreaHeight = math.min(
                 constraints.maxWidth * 9 / 16,

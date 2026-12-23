@@ -19,6 +19,7 @@ import '../../../core/presentation/television_scope.dart';
 import '../../../core/presentation/television_playback_scope.dart';
 import '../../../core/platform/picture_in_picture_service.dart';
 import '../../../core/platform/window_size_policy.dart';
+import '../../../core/presentation/foldable_display_scope.dart';
 import '../../../core/presentation/workspace_activity.dart';
 import '../../../core/presentation/history_back_region.dart';
 import '../../../core/presentation/android_system_ui.dart';
@@ -75,6 +76,7 @@ import 'mini_player.dart';
 import 'playback_audio_notice.dart';
 import '../../../shared/ui/app_notice.dart';
 import '../../../shared/ui/bili_icons.dart';
+import '../../../shared/ui/liquid_glass.dart';
 import '../../../shared/ui/shortcut_hint.dart';
 import '../../settings/domain/shortcut_settings.dart';
 
@@ -167,7 +169,7 @@ class _PlaybackPanelState extends ConsumerState<PlaybackPanel>
   Object? _portraitExitRequest;
   Object? _deviceOrientationOwner;
   FullScreenOrientation? _deviceOrientation;
-  bool? _rotationCompact, _displayCompact;
+  bool? _rotationCompact, _displayCompact, _foldableUnfolded;
   bool _deviceOrientationBaselinePending = false;
   bool _deviceRotationBlocked = false;
   bool _metricsBaselinePending = false;
@@ -226,6 +228,24 @@ class _PlaybackPanelState extends ConsumerState<PlaybackPanel>
     _viewLandscape ??= _isRotationLandscape;
     _rotationCompact ??= _usesCompactRotation;
     _displayCompact ??= _isPhoneDisplay;
+    final foldableUnfolded =
+        FoldableDisplayScope.maybeOf(context)?.isUnfolded ?? false;
+    if (_foldableUnfolded != null && _foldableUnfolded != foldableUnfolded) {
+      // Switching between folded cover and unfolded inner display resets
+      // physical orientation baselines without triggering fullscreen flips.
+      _viewLandscape = _isRotationLandscape;
+      _landscapeRotationPending = false;
+      _portraitExitRequest = null;
+      _physicalLandscapeSeen = false;
+      _deviceOrientationBaselinePending = true;
+      _metricsBaselinePending = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _metricsBaselinePending = false;
+        _viewLandscape = _isRotationLandscape;
+      });
+    }
+    _foldableUnfolded = foldableUnfolded;
     final commands = PlaybackPageCommands.maybeOf(context);
     final navigation = PlaybackNavigation.maybeOf(context);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1711,30 +1731,50 @@ class _PlayerViewState extends ConsumerState<_PlayerView>
     key: const ValueKey('player-rate-hud'),
     child: Semantics(
       liveRegion: true,
-      child: Container(
-        key: const ValueKey('player-rate-feedback'),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: .7),
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: DefaultTextStyle(
-          style: const TextStyle(color: Colors.white, fontSize: 13),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                widget.shortcuts.isHoldingRate
-                    ? '长按倍速 ${rate}x'
-                    : widget.shortcuts.isRateFixed
-                    ? '固定倍速 ${rate}x'
-                    : '播放速度 ${rate}x',
+      child: Builder(
+        builder: (context) {
+          final body = DefaultTextStyle(
+            style: const TextStyle(color: Colors.white, fontSize: 13),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  widget.shortcuts.isHoldingRate
+                      ? '长按倍速 ${rate}x'
+                      : widget.shortcuts.isRateFixed
+                      ? '固定倍速 ${rate}x'
+                      : '播放速度 ${rate}x',
+                ),
+                if (widget.shortcuts.touchHoldHint case final hint?) Text(hint),
+              ],
+            ),
+          );
+          if (LiquidGlassScope.isEnabled(context)) {
+            return KeyedSubtree(
+              key: const ValueKey('player-rate-feedback'),
+              child: LiquidGlassSurface(
+                capsule: true,
+                variant: LiquidGlassVariant.clear,
+                useNativeOverVideo: true,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 7,
+                ),
+                child: body,
               ),
-              if (widget.shortcuts.touchHoldHint case final hint?) Text(hint),
-            ],
-          ),
-        ),
+            );
+          }
+          return Container(
+            key: const ValueKey('player-rate-feedback'),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: .7),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: body,
+          );
+        },
       ),
     ),
   );
@@ -2632,9 +2672,19 @@ class _PlayerViewState extends ConsumerState<_PlayerView>
                                   0) ==
                               0);
                   final mobileFullScreen = mobile && widget.fullScreen;
-                  final insets = mobileFullScreen
+                  final basePadding = mobileFullScreen
                       ? MediaQuery.paddingOf(context)
                       : EdgeInsets.zero;
+                  final occlusionPadding = mobileFullScreen
+                      ? FoldableDisplayScope.of(context)
+                            .occlusionPaddingFor(MediaQuery.sizeOf(context))
+                      : EdgeInsets.zero;
+                  final insets = EdgeInsets.fromLTRB(
+                    math.max(basePadding.left, occlusionPadding.left),
+                    math.max(basePadding.top, occlusionPadding.top),
+                    math.max(basePadding.right, occlusionPadding.right),
+                    math.max(basePadding.bottom, occlusionPadding.bottom),
+                  );
                   final rateFeedback =
                       !locked &&
                           (widget.shortcuts.rateFeedback ||
@@ -3303,192 +3353,233 @@ class _PlayerViewState extends ConsumerState<_PlayerView>
                                         retainDynamicPress: true,
                                         child: Theme(
                                           data: _playerControlsTheme(context),
-                                          child: Container(
-                                            key: const ValueKey(
-                                              'player-controls',
-                                            ),
-                                            padding: const EdgeInsets.only(
-                                              top: 12,
-                                              bottom: 6,
-                                            ),
-                                            decoration: const BoxDecoration(
-                                              gradient: LinearGradient(
-                                                begin: Alignment.topCenter,
-                                                end: Alignment.bottomCenter,
-                                                colors: [
-                                                  Colors.transparent,
-                                                  Color(0xe6000000),
-                                                ],
-                                              ),
-                                            ),
-                                            child: Column(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                if (!smallWindow &&
-                                                    session.auxiliaryMessage !=
-                                                        null)
+                                          child: Builder(
+                                            builder: (context) {
+                                              final glassControls =
+                                                  mobileFullScreen &&
+                                                  LiquidGlassScope.isEnabled(
+                                                    context,
+                                                  );
+                                              final controlsContent = Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  if (!smallWindow &&
+                                                      session.auxiliaryMessage !=
+                                                          null)
+                                                    Padding(
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 10,
+                                                          ),
+                                                      child: Text(
+                                                        session
+                                                            .auxiliaryMessage!,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: const TextStyle(
+                                                          color: Colors.white70,
+                                                          fontSize: 11,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  if (!session.isLive)
+                                                    ValueListenableBuilder(
+                                                      valueListenable:
+                                                          session.highEnergy,
+                                                      builder: (context, trend, _) => SizedBox(
+                                                        width: double.infinity,
+                                                        height: PlaybackTimelineBar.heightFor(
+                                                          width: width,
+                                                          duration:
+                                                              snapshot.duration,
+                                                          chapters:
+                                                              session.chapters,
+                                                          trend: trend,
+                                                          reserveHighEnergy:
+                                                              reserveHighEnergy,
+                                                        ),
+                                                        child: PlaybackSnapshotBuilder(
+                                                          enabled:
+                                                              controls ||
+                                                              featured == null,
+                                                          snapshots:
+                                                              session.snapshots,
+                                                          select: (snapshot) => (
+                                                            snapshot
+                                                                ._displayedProgressPosition,
+                                                            snapshot.duration,
+                                                            snapshot.buffered,
+                                                          ),
+                                                          builder: (context, snapshot) => ValueListenableBuilder<Duration?>(
+                                                            valueListenable:
+                                                                _swipeSeekPreview,
+                                                            builder: (context, preview, _) => PlaybackTimelineBar(
+                                                              key: ValueKey(
+                                                                session
+                                                                    .sourceGeneration,
+                                                              ),
+                                                              playerBoundsKey:
+                                                                  _playerBoundsKey,
+                                                              position:
+                                                                  preview ??
+                                                                  snapshot
+                                                                      ._displayedProgressPosition,
+                                                              duration: snapshot
+                                                                  .duration,
+                                                              buffered: snapshot
+                                                                  .buffered,
+                                                              chapters: session
+                                                                  .chapters,
+                                                              highEnergy: session
+                                                                  .highEnergy,
+                                                              storyboard: session
+                                                                  .storyboard,
+                                                              storyboardLoading:
+                                                                  session
+                                                                      .storyboardLoading,
+                                                              storyboardMessage:
+                                                                  session
+                                                                      .storyboardMessage,
+                                                              sourceGeneration:
+                                                                  session
+                                                                      .sourceGeneration,
+                                                              onPreviewRequest:
+                                                                  () => unawaited(
+                                                                    session
+                                                                        .ensureStoryboard(),
+                                                                  ),
+                                                              onSeek: (position) async {
+                                                                if (!widget
+                                                                        .locked
+                                                                        .value &&
+                                                                    widget
+                                                                        .active &&
+                                                                    _appActive &&
+                                                                    session.sourceGeneration ==
+                                                                        sourceGeneration &&
+                                                                    !session
+                                                                        .isResolving &&
+                                                                    session.media !=
+                                                                        null &&
+                                                                    session.error ==
+                                                                        null) {
+                                                                  await session
+                                                                      .seek(
+                                                                        position,
+                                                                      );
+                                                                }
+                                                              },
+                                                              onMenuChanged:
+                                                                  _onControlsMenuChanged,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
                                                   Padding(
                                                     padding:
                                                         const EdgeInsets.symmetric(
                                                           horizontal: 10,
                                                         ),
-                                                    child: Text(
-                                                      session.auxiliaryMessage!,
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      style: const TextStyle(
-                                                        color: Colors.white70,
-                                                        fontSize: 11,
-                                                      ),
+                                                    child: _ControlBar(
+                                                      menuCapture: mobile
+                                                          ? _menuCapture
+                                                          : null,
+                                                      trackTime:
+                                                          controls ||
+                                                          featured == null,
+                                                      layout: layout,
+                                                      infoToggle: infoToggle,
+                                                      overlayToggle:
+                                                          overlayToggle,
+                                                      composerKey: _composerKey,
+                                                      composeExpanded:
+                                                          _composeExpanded,
+                                                      onToggleComposer: () =>
+                                                          setState(
+                                                            () => _composeExpanded =
+                                                                !_composeExpanded,
+                                                          ),
+                                                      onOpenComposer:
+                                                          _openComposerDialog,
+                                                      session: session,
+                                                      settings: settings,
+                                                      snapshot: snapshot,
+                                                      onOpenEpisodes:
+                                                          _openEpisodePicker,
+                                                      pageCommands: widget
+                                                          .pageCommands
+                                                          .value,
+                                                      onToggleComments: widget
+                                                          .onToggleComments,
+                                                      danmakuComposerBuilder: widget
+                                                          .danmakuComposerBuilder,
+                                                      onFullScreen:
+                                                          _toggleFullScreen,
+                                                      fullScreen:
+                                                          widget.fullScreen,
+                                                      onFocus: _focusNode
+                                                          .requestFocus,
+                                                      onSettings: _openSettings,
+                                                      onMenuChanged:
+                                                          _onControlsMenuChanged,
                                                     ),
                                                   ),
-                                                if (!session.isLive)
-                                                  ValueListenableBuilder(
-                                                    valueListenable:
-                                                        session.highEnergy,
-                                                    builder: (context, trend, _) => SizedBox(
-                                                      width: double.infinity,
-                                                      height:
-                                                          PlaybackTimelineBar.heightFor(
-                                                            width: width,
-                                                            duration: snapshot
-                                                                .duration,
-                                                            chapters: session
-                                                                .chapters,
-                                                            trend: trend,
-                                                            reserveHighEnergy:
-                                                                reserveHighEnergy,
-                                                          ),
-                                                      child: PlaybackSnapshotBuilder(
-                                                        enabled:
-                                                            controls ||
-                                                            featured == null,
-                                                        snapshots:
-                                                            session.snapshots,
-                                                        select: (snapshot) => (
-                                                          snapshot
-                                                              ._displayedProgressPosition,
-                                                          snapshot.duration,
-                                                          snapshot.buffered,
-                                                        ),
-                                                        builder: (context, snapshot) => ValueListenableBuilder<Duration?>(
-                                                          valueListenable:
-                                                              _swipeSeekPreview,
-                                                          builder: (context, preview, _) => PlaybackTimelineBar(
-                                                            key: ValueKey(
-                                                              session
-                                                                  .sourceGeneration,
-                                                            ),
-                                                            playerBoundsKey:
-                                                                _playerBoundsKey,
-                                                            position:
-                                                                preview ??
-                                                                snapshot
-                                                                    ._displayedProgressPosition,
-                                                            duration: snapshot
-                                                                .duration,
-                                                            buffered: snapshot
-                                                                .buffered,
-                                                            chapters: session
-                                                                .chapters,
-                                                            highEnergy: session
-                                                                .highEnergy,
-                                                            storyboard: session
-                                                                .storyboard,
-                                                            storyboardLoading:
-                                                                session
-                                                                    .storyboardLoading,
-                                                            storyboardMessage:
-                                                                session
-                                                                    .storyboardMessage,
-                                                            sourceGeneration:
-                                                                session
-                                                                    .sourceGeneration,
-                                                            onPreviewRequest:
-                                                                () => unawaited(
-                                                                  session
-                                                                      .ensureStoryboard(),
-                                                                ),
-                                                            onSeek: (position) async {
-                                                              if (!widget
-                                                                      .locked
-                                                                      .value &&
-                                                                  widget
-                                                                      .active &&
-                                                                  _appActive &&
-                                                                  session.sourceGeneration ==
-                                                                      sourceGeneration &&
-                                                                  !session
-                                                                      .isResolving &&
-                                                                  session.media !=
-                                                                      null &&
-                                                                  session.error ==
-                                                                      null) {
-                                                                await session
-                                                                    .seek(
-                                                                      position,
-                                                                    );
-                                                              }
-                                                            },
-                                                            onMenuChanged:
-                                                                _onControlsMenuChanged,
-                                                          ),
-                                                        ),
-                                                      ),
+                                                ],
+                                              );
+                                              if (glassControls) {
+                                                return Padding(
+                                                  key: const ValueKey(
+                                                    'player-controls',
+                                                  ),
+                                                  padding: EdgeInsets.fromLTRB(
+                                                    insets.left + 12,
+                                                    0,
+                                                    insets.right + 12,
+                                                    math.max(
+                                                      8.0,
+                                                      insets.bottom,
                                                     ),
                                                   ),
-                                                Padding(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 10,
-                                                      ),
-                                                  child: _ControlBar(
-                                                    menuCapture: mobile
-                                                        ? _menuCapture
-                                                        : null,
-                                                    trackTime:
-                                                        controls ||
-                                                        featured == null,
-                                                    layout: layout,
-                                                    infoToggle: infoToggle,
-                                                    overlayToggle:
-                                                        overlayToggle,
-                                                    composerKey: _composerKey,
-                                                    composeExpanded:
-                                                        _composeExpanded,
-                                                    onToggleComposer: () =>
-                                                        setState(
-                                                          () => _composeExpanded =
-                                                              !_composeExpanded,
+                                                  child: LiquidGlassSurface(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          24,
                                                         ),
-                                                    onOpenComposer:
-                                                        _openComposerDialog,
-                                                    session: session,
-                                                    settings: settings,
-                                                    snapshot: snapshot,
-                                                    onOpenEpisodes:
-                                                        _openEpisodePicker,
-                                                    pageCommands: widget
-                                                        .pageCommands
-                                                        .value,
-                                                    onToggleComments:
-                                                        widget.onToggleComments,
-                                                    danmakuComposerBuilder: widget
-                                                        .danmakuComposerBuilder,
-                                                    onFullScreen:
-                                                        _toggleFullScreen,
-                                                    fullScreen:
-                                                        widget.fullScreen,
-                                                    onFocus:
-                                                        _focusNode.requestFocus,
-                                                    onSettings: _openSettings,
-                                                    onMenuChanged:
-                                                        _onControlsMenuChanged,
+                                                    variant: LiquidGlassVariant
+                                                        .clear,
+                                                    useNativeOverVideo: true,
+                                                    padding:
+                                                        const EdgeInsets.only(
+                                                          top: 8,
+                                                          bottom: 6,
+                                                        ),
+                                                    child: controlsContent,
+                                                  ),
+                                                );
+                                              }
+                                              return Container(
+                                                key: const ValueKey(
+                                                  'player-controls',
+                                                ),
+                                                padding: const EdgeInsets.only(
+                                                  top: 12,
+                                                  bottom: 6,
+                                                ),
+                                                decoration: const BoxDecoration(
+                                                  gradient: LinearGradient(
+                                                    begin: Alignment.topCenter,
+                                                    end: Alignment.bottomCenter,
+                                                    colors: [
+                                                      Colors.transparent,
+                                                      Color(0xe6000000),
+                                                    ],
                                                   ),
                                                 ),
-                                              ],
-                                            ),
+                                                child: controlsContent,
+                                              );
+                                            },
                                           ),
                                         ),
                                       ),

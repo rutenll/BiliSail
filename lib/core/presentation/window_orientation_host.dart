@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../../domain/app_orientation.dart';
 import '../platform/window_service.dart';
 import '../platform/window_size_policy.dart';
+import 'foldable_display_scope.dart';
 
 class WindowOrientationHost extends StatefulWidget {
   const WindowOrientationHost({
@@ -34,6 +35,7 @@ class WindowOrientationHost extends StatefulWidget {
 class _WindowOrientationHostState extends State<WindowOrientationHost>
     with WidgetsBindingObserver {
   FlutterView? _view;
+  bool _foldableUnfolded = false;
 
   @override
   void initState() {
@@ -51,6 +53,8 @@ class _WindowOrientationHostState extends State<WindowOrientationHost>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _view = View.of(context);
+    _foldableUnfolded =
+        FoldableDisplayScope.maybeOf(context)?.isUnfolded ?? false;
     _updateDisplay();
   }
 
@@ -72,6 +76,7 @@ class _WindowOrientationHostState extends State<WindowOrientationHost>
         size,
         orientation: widget.orientation,
         compactPortrait: widget.compactPortrait,
+        foldableUnfolded: _foldableUnfolded,
         logicalWindowSize: view.physicalSize / view.devicePixelRatio,
       ),
     );

@@ -18,6 +18,7 @@ class BottomNavigationScrollRegion extends StatefulWidget {
     required this.child,
     this.manualToggle = false,
     this.featuredSidebarNavigation,
+    this.overlayNavigation = false,
   });
 
   final Object destination;
@@ -33,6 +34,10 @@ class BottomNavigationScrollRegion extends StatefulWidget {
   final Widget child;
   final bool manualToggle;
   final FeaturedNavigation? featuredSidebarNavigation;
+
+  /// When true (Liquid Glass floating capsule mode), lets scrolling content
+  /// pass underneath the floating bar so optical refraction samples live cards.
+  final bool overlayNavigation;
 
   @override
   State<BottomNavigationScrollRegion> createState() =>
@@ -176,28 +181,61 @@ class _BottomNavigationScrollRegionState
       fit: StackFit.expand,
       children: [
         // Resize the viewport once per toggle. Only the bar moves on animation ticks.
+        // In Liquid Glass overlay mode, content extends behind the floating bar
+        // so optical refraction samples live scrolling cards, while scrollables
+        // receive matching bottom MediaQuery padding so final items stay reachable.
         Padding(
           padding: EdgeInsets.only(
-            bottom: showBar ? widget.navigationHeight : 0,
+            bottom: showBar && !widget.overlayNavigation
+                ? widget.navigationHeight
+                : 0,
           ),
-          child: FeaturedNavigationScope(
-            navigation: _usesFeaturedNavigation
-                ? (
-                    placement: FeaturedNavigationPlacement.bottom,
-                    visible: _visible,
-                    onToggle: _visible
-                        ? _hideFeaturedNavigation
-                        : _showFeaturedNavigation,
-                  )
-                : widget.featuredSidebarNavigation,
-            child: NotificationListener<ScrollNotification>(
-              onNotification: _onScroll,
-              child: Listener(
-                onPointerSignal: _onPointerSignal,
-                child: widget.child,
-              ),
-            ),
-          ),
+          child: showBar && widget.overlayNavigation
+              ? MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                    padding: MediaQuery.paddingOf(context).copyWith(
+                      bottom:
+                          MediaQuery.paddingOf(context).bottom +
+                          widget.navigationHeight,
+                    ),
+                  ),
+                  child: FeaturedNavigationScope(
+                    navigation: _usesFeaturedNavigation
+                        ? (
+                            placement: FeaturedNavigationPlacement.bottom,
+                            visible: _visible,
+                            onToggle: _visible
+                                ? _hideFeaturedNavigation
+                                : _showFeaturedNavigation,
+                          )
+                        : widget.featuredSidebarNavigation,
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: _onScroll,
+                      child: Listener(
+                        onPointerSignal: _onPointerSignal,
+                        child: widget.child,
+                      ),
+                    ),
+                  ),
+                )
+              : FeaturedNavigationScope(
+                  navigation: _usesFeaturedNavigation
+                      ? (
+                          placement: FeaturedNavigationPlacement.bottom,
+                          visible: _visible,
+                          onToggle: _visible
+                              ? _hideFeaturedNavigation
+                              : _showFeaturedNavigation,
+                        )
+                      : widget.featuredSidebarNavigation,
+                  child: NotificationListener<ScrollNotification>(
+                    onNotification: _onScroll,
+                    child: Listener(
+                      onPointerSignal: _onPointerSignal,
+                      child: widget.child,
+                    ),
+                  ),
+                ),
         ),
         if (navigation != null)
           Positioned(

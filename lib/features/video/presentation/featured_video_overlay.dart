@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/user.dart';
 import '../../../domain/video.dart';
+import '../../../shared/ui/liquid_glass.dart';
 import '../../../shared/ui/network_avatar.dart';
 import '../../../shared/ui/user_follow_button.dart';
 import '../../../shared/ui/video_card.dart';
@@ -186,134 +187,144 @@ class _FeaturedVideoIdentity extends ConsumerWidget {
     final openUser = canOpenAuthor ? () => onOpenUser(id) : null;
     final middleClick = WorkspaceLinkScope.middleClick(context, openUser);
     final theme = Theme.of(context);
-    return Material(
-      color: backgroundColor,
-      borderRadius: BorderRadius.circular(10),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(6, 4, 6, 2),
-        child: LayoutBuilder(
-          builder: (context, bounds) {
-            final iconOnly =
-                bounds.maxWidth < 190 ||
-                MediaQuery.textScalerOf(context).scale(14) > 20;
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+    final body = Padding(
+      padding: const EdgeInsets.fromLTRB(6, 4, 6, 2),
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          final iconOnly =
+              bounds.maxWidth < 190 ||
+              MediaQuery.textScalerOf(context).scale(14) > 20;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  InkWell(
+                    onTap: openUser,
+                    onTertiaryTapUp: middleClick,
+                    customBorder: const CircleBorder(),
+                    child: Padding(
+                      padding: const EdgeInsets.all(3),
+                      child: NetworkAvatar(
+                        url: summary.authorAvatarUrl,
+                        name: summary.author,
+                        radius: 16,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: InkWell(
+                                onTap: openUser,
+                                onTertiaryTapUp: middleClick,
+                                child: Text(
+                                  summary.author,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (canOpenAuthor)
+                              Padding(
+                                padding: const EdgeInsets.only(left: 4),
+                                child: Theme(
+                                  data: theme.copyWith(
+                                    visualDensity: VisualDensity.compact,
+                                    textTheme: theme.textTheme.copyWith(
+                                      labelLarge: theme.textTheme.labelLarge
+                                          ?.copyWith(fontSize: 12),
+                                    ),
+                                  ),
+                                  child: UserFollowButton(
+                                    id: id,
+                                    onLogin: onLogin,
+                                    compact: true,
+                                    showMessage: false,
+                                    iconOnly: iconOnly,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        if (stats.isNotEmpty)
+                          Text(
+                            stats.join(' · '),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 11,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              TextButton(
+                onPressed: onShowDescription,
+                style: TextButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(0, 36),
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    InkWell(
-                      onTap: openUser,
-                      onTertiaryTapUp: middleClick,
-                      customBorder: const CircleBorder(),
-                      child: Padding(
-                        padding: const EdgeInsets.all(3),
-                        child: NetworkAvatar(
-                          url: summary.authorAvatarUrl,
-                          name: summary.author,
-                          radius: 16,
+                    Flexible(
+                      child: Text(
+                        summary.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Flexible(
-                                child: InkWell(
-                                  onTap: openUser,
-                                  onTertiaryTapUp: middleClick,
-                                  child: Text(
-                                    summary.author,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              if (canOpenAuthor)
-                                Padding(
-                                  padding: const EdgeInsets.only(left: 4),
-                                  child: Theme(
-                                    data: theme.copyWith(
-                                      visualDensity: VisualDensity.compact,
-                                      textTheme: theme.textTheme.copyWith(
-                                        labelLarge: theme.textTheme.labelLarge
-                                            ?.copyWith(fontSize: 12),
-                                      ),
-                                    ),
-                                    child: UserFollowButton(
-                                      id: id,
-                                      onLogin: onLogin,
-                                      compact: true,
-                                      showMessage: false,
-                                      iconOnly: iconOnly,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          if (stats.isNotEmpty)
-                            Text(
-                              stats.join(' · '),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 11,
-                              ),
-                            ),
-                        ],
-                      ),
+                    const SizedBox(width: 2),
+                    const Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      semanticLabel: '展开视频信息',
+                      size: 16,
                     ),
                   ],
                 ),
-                TextButton(
-                  onPressed: onShowDescription,
-                  style: TextButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size(0, 36),
-                    padding: const EdgeInsets.symmetric(vertical: 2),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          summary.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 2),
-                      const Icon(
-                        Icons.keyboard_arrow_down_rounded,
-                        semanticLabel: '展开视频信息',
-                        size: 16,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
+              ),
+            ],
+          );
+        },
       ),
+    );
+    if (LiquidGlassScope.isEnabled(context)) {
+      return LiquidGlassSurface(
+        borderRadius: BorderRadius.circular(18),
+        variant: LiquidGlassVariant.clear,
+        useNativeOverVideo: true,
+        tint: backgroundColor,
+        child: body,
+      );
+    }
+    return Material(
+      color: backgroundColor,
+      borderRadius: BorderRadius.circular(10),
+      child: body,
     );
   }
 }

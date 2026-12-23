@@ -16,6 +16,7 @@ import '../../../core/platform/window_size_policy.dart';
 import '../../../core/presentation/television_scope.dart';
 import '../../../core/presentation/workspace_activity.dart';
 import '../../../shared/ui/bili_icons.dart';
+import '../../../shared/ui/liquid_glass.dart';
 import '../../../shared/ui/television_text_field.dart';
 import '../application/search_discovery_controller.dart';
 import 'search_discovery_panel.dart';
@@ -187,11 +188,15 @@ final class _SearchEntryHeaderState extends State<SearchEntryHeader> {
                   : _submit(widget.controller.text),
         icon: const Icon(BiliIcons.search, size: 18),
       );
-      final pill = widget.integrated
+      final glass = LiquidGlassScope.isEnabled(context);
+      final pill = widget.integrated || glass
           ? OutlineInputBorder(
               borderRadius: BorderRadius.circular(20),
               borderSide: BorderSide(
-                color: Theme.of(context).colorScheme.outlineVariant,
+                color: glass
+                    ? Theme.of(context).colorScheme.outlineVariant
+                          .withValues(alpha: 0.5)
+                    : Theme.of(context).colorScheme.outlineVariant,
               ),
             )
           : null;
@@ -237,10 +242,15 @@ final class _SearchEntryHeaderState extends State<SearchEntryHeader> {
                                 prefixIcon: widget.integrated
                                     ? searchButton
                                     : null,
-                                fillColor: widget.integrated
+                                fillColor: glass
+                                    ? Theme.of(context).colorScheme.surface
+                                          .withValues(alpha: 0.62)
+                                    : widget.integrated
                                     ? Theme.of(context).colorScheme.surface
                                     : null,
-                                filled: widget.integrated ? true : null,
+                                filled: widget.integrated || glass
+                                    ? true
+                                    : null,
                                 enabledBorder: pill,
                                 focusedBorder: pill?.copyWith(
                                   borderSide: BorderSide(
@@ -434,17 +444,26 @@ final class _SearchEntryHeaderState extends State<SearchEntryHeader> {
               bindings: {
                 const SingleActivator(LogicalKeyboardKey.escape): _close,
               },
-              child: Material(
-                elevation: 8,
-                shadowColor: Colors.black26,
-                color: Theme.of(context).colorScheme.surface,
-                borderRadius: BorderRadius.circular(12),
-                clipBehavior: Clip.antiAlias,
-                child: SearchDiscoveryPanel(
-                  controller: widget.controller,
-                  onSearch: _submit,
-                ),
-              ),
+              child: LiquidGlassScope.isEnabled(context)
+                  ? LiquidGlassSurface(
+                      borderRadius: BorderRadius.circular(18),
+                      variant: LiquidGlassVariant.prominent,
+                      child: SearchDiscoveryPanel(
+                        controller: widget.controller,
+                        onSearch: _submit,
+                      ),
+                    )
+                  : Material(
+                      elevation: 8,
+                      shadowColor: Colors.black26,
+                      color: Theme.of(context).colorScheme.surface,
+                      borderRadius: BorderRadius.circular(12),
+                      clipBehavior: Clip.antiAlias,
+                      child: SearchDiscoveryPanel(
+                        controller: widget.controller,
+                        onSearch: _submit,
+                      ),
+                    ),
             ),
           ),
         ),

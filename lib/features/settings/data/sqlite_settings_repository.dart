@@ -12,7 +12,7 @@ import '../domain/settings_repository.dart';
 
 class SqliteSettingsRepository implements SettingsRepository {
   static const _snapshotKey = 'preferences.v1';
-  static const _snapshotVersion = 83;
+  static const _snapshotVersion = 84;
   static const _firstDouyinSnapshotVersion = 62;
 
   SqliteSettingsRepository(
@@ -208,6 +208,11 @@ class SqliteSettingsRepository implements SettingsRepository {
               .where((item) => item.name == decoded['theme'])
               .firstOrNull ??
           AppThemePreference.system,
+      materialStyle:
+          AppMaterialStyle.values
+              .where((item) => item.name == decoded['materialStyle'])
+              .firstOrNull ??
+          AppMaterialStyle.automatic,
       orientation:
           AppOrientationPreference.values
               .where((item) => item.name == decoded['orientation'])
@@ -498,6 +503,7 @@ class SqliteSettingsRepository implements SettingsRepository {
         'wheelScrollDurationMultiplier': value.wheelScrollDurationMultiplier,
         'shortcuts': value.shortcuts.toJson(),
         'theme': value.theme.name,
+        'materialStyle': value.materialStyle.name,
         'orientation': value.orientation.name,
         'font': value.font.name,
         'interfaceScalePercent': value.interfaceScale.percent,

@@ -17,6 +17,7 @@ import '../../../domain/responsive_layout_settings.dart';
 import '../../../core/input/shortcut_dispatcher.dart';
 import '../../../core/presentation/input_scope.dart';
 import '../../../core/presentation/television_playback_scope.dart';
+import '../../../core/presentation/foldable_display_scope.dart';
 import '../../../shared/ui/television_playback_layout.dart';
 import '../../playback/application/playback_session.dart';
 import '../../playback/domain/casting.dart';
@@ -312,7 +313,12 @@ final class _PgcScreenState extends ConsumerState<PgcScreen> {
       child: WidthLayoutBuilder(
         builder: (context, width) {
           final layout = ResponsiveLayoutScope.of(context);
-          final wide = tv != null || width >= layout.playbackSideBySideWidth;
+          final sideBySideWidth =
+              FoldableDisplayScope.effectivePlaybackSideBySideWidth(
+                context,
+                layout.playbackSideBySideWidth,
+              );
+          final wide = tv != null || width >= sideBySideWidth;
           final showInfo = tv?.showingDetails ?? _infoVisible;
           final info = Material(
             key: _sidebarKey,

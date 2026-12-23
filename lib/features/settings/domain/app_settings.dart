@@ -7,6 +7,8 @@ import '../../../domain/app_orientation.dart';
 export '../../../domain/app_orientation.dart';
 import '../../../domain/app_icon.dart';
 export '../../../domain/app_icon.dart';
+import '../../../domain/app_material_style.dart';
+export '../../../domain/app_material_style.dart';
 import '../../../domain/audio_normalization.dart';
 export '../../../domain/audio_normalization.dart'
     show AudioNormalizationMode, AudioNormalizationLabel;
@@ -157,6 +159,7 @@ final class AppSettings {
     this.recommendations = const RecommendationSettings.defaults(),
     this.shortcuts = const ShortcutSettings.defaults(),
     this.theme = AppThemePreference.system,
+    this.materialStyle = AppMaterialStyle.automatic,
     this.orientation = AppOrientationPreference.automatic,
     this.appIcon = AppIconPreference.bilisail,
     this.navigationMode = defaultNavigationMode,
@@ -313,6 +316,7 @@ final class AppSettings {
     this.playerFullscreenGesture = true,
     this.playerShrinkVideo = true,
   }) : theme = AppThemePreference.system,
+       materialStyle = AppMaterialStyle.automatic,
        appIcon = AppIconPreference.bilisail,
        font = defaultFont,
        interfaceScale = InterfaceScalePreference.automatic,
@@ -391,6 +395,7 @@ final class AppSettings {
   final ShortcutSettings shortcuts;
   final RecommendationSettings recommendations;
   final AppThemePreference theme;
+  final AppMaterialStyle materialStyle;
   final AppOrientationPreference orientation;
   final AppIconPreference appIcon;
   final WorkspaceNavigationMode navigationMode;
@@ -549,6 +554,7 @@ final class AppSettings {
     RecommendationSettings? recommendations,
     ShortcutSettings? shortcuts,
     AppThemePreference? theme,
+    AppMaterialStyle? materialStyle,
     AppOrientationPreference? orientation,
     AppIconPreference? appIcon,
     WorkspaceNavigationMode? navigationMode,
@@ -658,6 +664,7 @@ final class AppSettings {
     shortcuts: shortcuts ?? this.shortcuts,
     recommendations: recommendations ?? this.recommendations,
     theme: theme ?? this.theme,
+    materialStyle: materialStyle ?? this.materialStyle,
     orientation: orientation ?? this.orientation,
     appIcon: appIcon ?? this.appIcon,
     navigationMode: navigationMode ?? this.navigationMode,

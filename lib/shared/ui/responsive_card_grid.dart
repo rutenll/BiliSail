@@ -1,5 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/platform/foldable_display.dart';
+import '../../core/presentation/foldable_display_scope.dart';
 import '../../core/presentation/television_grid_focus.dart';
 import '../../core/presentation/television_scope.dart';
 import '../../domain/responsive_layout_settings.dart';
@@ -10,10 +14,14 @@ import 'responsive_layout_scope.dart';
 
 const _desktopSpacing = 20.0;
 
-({int columns, double width, double spacing, double runSpacing}) _layout(
-  BuildContext context,
-  double extent,
-) {
+({
+  int columns,
+  double width,
+  double spacing,
+  double runSpacing,
+  double centerGutter,
+})
+_layout(BuildContext context, double extent) {
   final compact = extent < 600;
   final spacing = compact ? 6.0 : _desktopSpacing;
   final textScaler = MediaQuery.textScalerOf(context);
@@ -38,6 +46,7 @@ const _desktopSpacing = 20.0;
       runSpacing: CardCoverScope.groupOf(context) == CardCoverGroup.videoDynamic
           ? 12.0
           : 20.0,
+      centerGutter: gap,
     );
   }
   final minimum = (260 * titleScale).clamp(260, 450);
@@ -53,21 +62,45 @@ const _desktopSpacing = 20.0;
   var columns = ((extent + _desktopSpacing) / (minimum + _desktopSpacing))
       .floor()
       .clamp(minimumColumns, 12);
-  if (ResponsiveLayoutScope.of(context).videoGridMinWidths case final widths?) {
+  final customWidths = ResponsiveLayoutScope.of(context).videoGridMinWidths;
+  if (customWidths != null) {
     // Custom thresholds refer to default title size; enlarged text still
     // receives more horizontal space. Smaller text never adds extra columns.
     final scale = titleScale < 1 ? 1.0 : titleScale;
     columns = 1;
-    for (final threshold in widths) {
+    for (final threshold in customWidths) {
       if (extent < threshold * scale) break;
       columns++;
     }
   }
+  var centerGutter = spacing;
+  final verticalHinge = FoldableDisplayScope.of(context).verticalDivision;
+  // On foldable inner screens with a vertical crease (such as iPhone Duo
+  // 626 × 890 pt portrait), keep column counts even and place a wider gutter
+  // across the center fold so no video thumbnail bends across the hinge.
+  if (customWidths == null && verticalHinge != null && extent >= 480) {
+    if (columns.isOdd && columns >= 3) {
+      columns = columns == 3 && extent < 760 ? 2 : columns - 1;
+    }
+    if (columns.isEven && columns >= 2) {
+      centerGutter = math.max(
+        spacing,
+        math.max(
+          verticalHinge.paddedRect.width + 8,
+          FoldableDisplayState.minimumHingeGap + 8,
+        ),
+      );
+    }
+  }
+  final totalSpacing = columns <= 1
+      ? 0.0
+      : (columns - 2) * spacing + (columns.isEven ? centerGutter : spacing);
   return (
     columns: columns,
-    width: (extent - (columns - 1) * spacing) / columns,
+    width: (extent - totalSpacing) / columns,
     spacing: spacing,
     runSpacing: compact ? 16.0 : 24.0,
+    centerGutter: centerGutter,
   );
 }
 
@@ -119,25 +152,81 @@ final class ResponsiveCardGrid extends StatelessWidget {
       builder: (context, constraints) {
         final layout = _layout(context, constraints.maxWidth);
         final tv = TelevisionScope.active(context);
-        final grid = Wrap(
-          spacing: layout.spacing,
-          runSpacing: layout.runSpacing,
-          children: [
-            for (final (index, child) in children.indexed)
-              SizedBox(
-                width: layout.width,
-                child: RepaintBoundary(
-                  child: tv
-                      ? TelevisionGridCell(
-                          key: ValueKey(index),
-                          index: index,
-                          child: child,
-                        )
-                      : child,
-                ),
-              ),
-          ],
-        );
+        final useHingeRows =
+            layout.columns.isEven && layout.centerGutter > layout.spacing;
+        final grid = useHingeRows
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (
+                    var row = 0;
+                    row < (children.length / layout.columns).ceil();
+                    row++
+                  )
+                    Padding(
+                      padding: EdgeInsets.only(
+                        bottom:
+                            row + 1 < (children.length / layout.columns).ceil()
+                            ? layout.runSpacing
+                            : 0,
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (
+                            var column = 0;
+                            column < layout.columns;
+                            column++
+                          )
+                            if (row * layout.columns + column <
+                                children.length) ...[
+                              if (column > 0)
+                                SizedBox(
+                                  width: column == layout.columns ~/ 2
+                                      ? layout.centerGutter
+                                      : layout.spacing,
+                                ),
+                              SizedBox(
+                                width: layout.width,
+                                child: RepaintBoundary(
+                                  child: tv
+                                      ? TelevisionGridCell(
+                                          key: ValueKey(
+                                            row * layout.columns + column,
+                                          ),
+                                          index: row * layout.columns + column,
+                                          child:
+                                              children[row * layout.columns +
+                                                  column],
+                                        )
+                                      : children[row * layout.columns + column],
+                                ),
+                              ),
+                            ],
+                        ],
+                      ),
+                    ),
+                ],
+              )
+            : Wrap(
+                spacing: layout.spacing,
+                runSpacing: layout.runSpacing,
+                children: [
+                  for (final (index, child) in children.indexed)
+                    SizedBox(
+                      width: layout.width,
+                      child: RepaintBoundary(
+                        child: tv
+                            ? TelevisionGridCell(
+                                key: ValueKey(index),
+                                index: index,
+                                child: child,
+                              )
+                            : child,
+                      ),
+                    ),
+                ],
+              );
         return tv
             ? TelevisionGridRegion(
                 columns: layout.columns,
@@ -182,7 +271,13 @@ final class SliverResponsiveCardGrid extends StatefulWidget {
 
 final class _SliverResponsiveCardGridState
     extends State<SliverResponsiveCardGrid> {
-  ({int columns, double width, double spacing, double runSpacing})?
+  ({
+    int columns,
+    double width,
+    double spacing,
+    double runSpacing,
+    double centerGutter,
+  })?
   _previousLayout;
   Object? _previousEnvironment;
   Widget? _rows;
@@ -261,10 +356,17 @@ final class _SliverResponsiveCardGridState
               padding: EdgeInsets.only(bottom: layout.runSpacing),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: layout.spacing,
                 children: [
                   for (var column = 0; column < layout.columns; column++)
-                    if (row * layout.columns + column < widget.itemCount)
+                    if (row * layout.columns + column < widget.itemCount) ...[
+                      if (column > 0)
+                        SizedBox(
+                          width:
+                              layout.columns.isEven &&
+                                  column == layout.columns ~/ 2
+                              ? layout.centerGutter
+                              : layout.spacing,
+                        ),
                       SizedBox(
                         width: layout.width,
                         // Hover/preview changes on one card must not repaint the
@@ -273,6 +375,7 @@ final class _SliverResponsiveCardGridState
                           child: item(context, row * layout.columns + column),
                         ),
                       ),
+                    ],
                 ],
               ),
             ),

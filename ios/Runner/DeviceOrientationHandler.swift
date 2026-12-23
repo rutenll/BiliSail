@@ -42,6 +42,16 @@ final class DeviceOrientationHandler: NSObject, FlutterStreamHandler {
     return nil
   }
 
+  /// Resets the physical posture baseline after a foldable screen transition
+  /// (e.g., iPhone Duo cover ↔ inner display switch) so Flutter does not
+  /// mistake the new display geometry for an intentional landscape rotation.
+  func resetBaseline() {
+    pending?.cancel()
+    pending = nil
+    delivered = nil
+    sink?("reset")
+  }
+
   private func start() {
     guard !generating, sink != nil, UIApplication.shared.applicationState == .active else { return }
     delivered = nil

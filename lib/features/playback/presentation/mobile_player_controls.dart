@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/platform/player_battery.dart';
 import '../../../core/presentation/motion_preferences.dart';
+import '../../../shared/ui/liquid_glass.dart';
 import '../application/player_device_status.dart';
 
 /// Dimensions are relative to the safe player rectangle. [availableHeight]
@@ -581,24 +582,40 @@ class _SideButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback onPressed;
   @override
-  Widget build(BuildContext context) => SizedBox.square(
-    dimension: 48,
-    child: IconButton(
-      tooltip: label,
-      onPressed: onPressed,
-      padding: EdgeInsets.zero,
-      icon: Container(
-        width: 44,
-        height: 44,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: const Color(0x66000000),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Icon(icon, size: 22, color: Colors.white),
+  Widget build(BuildContext context) {
+    final glass = LiquidGlassScope.isEnabled(context);
+    final buttonFace = glass
+        ? LiquidGlassSurface(
+            capsule: true,
+            variant: LiquidGlassVariant.clear,
+            useNativeOverVideo: true,
+            interactive: true,
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Center(child: Icon(icon, size: 22, color: Colors.white)),
+            ),
+          )
+        : Container(
+            width: 44,
+            height: 44,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: const Color(0x66000000),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 22, color: Colors.white),
+          );
+    return SizedBox.square(
+      dimension: 48,
+      child: IconButton(
+        tooltip: label,
+        onPressed: onPressed,
+        padding: EdgeInsets.zero,
+        icon: buttonFace,
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// This layer owns pointer input while locked. It remains reachable even

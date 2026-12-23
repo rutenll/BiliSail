@@ -86,7 +86,7 @@ void main() {
           final saved = jsonDecode(
             (await database.readSetting('preferences.v1'))!,
           ) as Map<String, Object?>;
-          expect(saved['schemaVersion'], 83);
+          expect(saved['schemaVersion'], 84);
           expect(saved['androidInterfaceMode'], mode.name);
           expect(saved['tvResourceMode'], resources.name);
           expect(saved['tvSafeInsetPercent'], inset);
@@ -381,7 +381,7 @@ void main() {
         final snapshot = jsonDecode(
           (await database.readSetting('preferences.v1'))!,
         ) as Map<String, Object?>;
-        expect(snapshot['schemaVersion'], 83);
+        expect(snapshot['schemaVersion'], 84);
         expect(snapshot['wheelScrollAnimation'], mode.name);
       }
       expect(database.schemaVersion, 4);
@@ -1409,7 +1409,7 @@ void main() {
           final snapshot = jsonDecode(
             (await database.readSetting('preferences.v1'))!,
           ) as Map<String, Object?>;
-          expect(snapshot['schemaVersion'], 83);
+          expect(snapshot['schemaVersion'], 84);
           expect(snapshot['playerDoubleTapAction'], action.name);
         }
         expect(database.schemaVersion, 4);
@@ -1655,7 +1655,7 @@ void main() {
       final snapshot = jsonDecode(
         (await database.readSetting('preferences.v1'))!,
       );
-      expect(snapshot['schemaVersion'], 83);
+      expect(snapshot['schemaVersion'], 84);
       expect(snapshot['playbackTabLimit'], expected);
     }
   });
@@ -1713,7 +1713,7 @@ void main() {
       expect(migrated.systemFontFamily, 'Microsoft YaHei');
       expect(jsonDecode((await database.readSetting('preferences.v1'))!), {
         ...legacy,
-        'schemaVersion': 83,
+        'schemaVersion': 84,
         'font': 'douyinSans',
       });
 
@@ -1729,6 +1729,42 @@ void main() {
       expect(database.schemaVersion, 4);
     }
   });
+  test(
+    'material style defaults old or invalid values and survives reload',
+    () async {
+      expect(
+        (await repository.load()).materialStyle,
+        AppMaterialStyle.automatic,
+      );
+      for (final oldValue in [null, 'glass', 42, true]) {
+        await database.writeSetting(
+          'preferences.v1',
+          jsonEncode({
+            'schemaVersion': 83,
+            'theme': 'dark',
+            'materialStyle': ?oldValue,
+          }),
+        );
+        final loaded = await repository.load();
+        expect(loaded.materialStyle, AppMaterialStyle.automatic);
+        expect(loaded.theme, AppThemePreference.dark);
+      }
+      for (final style in AppMaterialStyle.values) {
+        final settings = (await repository.load()).copyWith(
+          materialStyle: style,
+        );
+        await repository.save(settings);
+        final reloaded = await repository.load();
+        expect(reloaded.materialStyle, style);
+        final snapshot = jsonDecode(
+          (await database.readSetting('preferences.v1'))!,
+        ) as Map<String, Object?>;
+        expect(snapshot['schemaVersion'], 84);
+        expect(snapshot['materialStyle'], style.name);
+      }
+      expect(database.schemaVersion, 4);
+    },
+  );
   test(
     'keeps other legacy fonts and newer HarmonyOS choices as saved',
     () async {

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/presentation/television_playback_scope.dart';
+import '../../../core/presentation/foldable_display_scope.dart';
 import '../../../core/presentation/workspace_activity.dart';
 import '../../../domain/app_failure.dart';
 import '../../../domain/responsive_layout_settings.dart';
@@ -251,10 +252,12 @@ final class _OfflineScreenState extends ConsumerState<OfflineScreen> {
     return PlaybackLayoutBuilder(
       builder: (context, bounds, listening) {
         final tv = TelevisionPlaybackScope.maybeOf(context);
-        final wide =
-            tv != null ||
-            bounds.maxWidth >=
-                ResponsiveLayoutScope.of(context).playbackSideBySideWidth;
+        final sideBySideWidth =
+            FoldableDisplayScope.effectivePlaybackSideBySideWidth(
+              context,
+              ResponsiveLayoutScope.of(context).playbackSideBySideWidth,
+            );
+        final wide = tv != null || bounds.maxWidth >= sideBySideWidth;
         final showInfo =
             tv?.showingDetails ?? _showInfo ?? !widget.autoCollapseSidebar;
         void toggle() {

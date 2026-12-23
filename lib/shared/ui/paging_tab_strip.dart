@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 
+import 'liquid_glass.dart';
 import 'retained_tab_view.dart';
 import 'tab_paging_motion.dart';
 
@@ -218,11 +219,17 @@ final class _PagingTabStripState<T extends Object>
       double weight(int index) =>
           widget.value == null ? 0 : _weight(index, position);
 
+      final glass = LiquidGlassScope.isEnabled(context);
+      final glassTokens =
+          Theme.of(context).extension<BiliGlassTheme>() ??
+          BiliGlassTheme.forBrightness(Theme.of(context).brightness);
       Color fillColor(int index) {
         final opacity = weight(index);
         if (opacity == 0) return Colors.transparent;
         // Interpolating RGB toward transparent black darkens the pill mid-fade.
-        final fill = colors.primaryContainer;
+        final fill = glass
+            ? glassTokens.activeIndicatorTint
+            : colors.primaryContainer;
         return fill.withValues(alpha: fill.a * opacity);
       }
 

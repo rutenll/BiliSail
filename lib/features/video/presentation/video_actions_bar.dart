@@ -19,6 +19,7 @@ import '../../../domain/app_failure.dart';
 import '../../../domain/request_cancellation.dart';
 import '../../../domain/video.dart';
 import '../../../shared/ui/app_notice.dart';
+import '../../../shared/ui/liquid_glass.dart';
 import '../../../shared/ui/recommendation_playback_scope.dart';
 import '../../../shared/ui/interaction_icon.dart';
 import '../../../shared/ui/player_controls_menu_scope.dart';
@@ -1118,15 +1119,25 @@ class FeaturedVideoActions extends StatelessWidget {
         ),
       ],
     );
+    final content = horizontal
+        ? SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: buttons,
+          )
+        : buttons;
+    if (LiquidGlassScope.isEnabled(context)) {
+      return LiquidGlassSurface(
+        borderRadius: BorderRadius.circular(24),
+        variant: LiquidGlassVariant.clear,
+        useNativeOverVideo: true,
+        tint: backgroundColor,
+        child: content,
+      );
+    }
     return Material(
       color: backgroundColor,
       borderRadius: BorderRadius.circular(18),
-      child: horizontal
-          ? SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: buttons,
-            )
-          : buttons,
+      child: content,
     );
   }
 }

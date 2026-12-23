@@ -53,7 +53,9 @@ import '../features/live/application/live_card_preview_controller.dart';
 import '../shared/ui/smooth_scroll_behavior.dart';
 import '../core/presentation/app_input_host.dart';
 import '../core/presentation/android_system_ui.dart';
+import '../core/presentation/foldable_display_scope.dart';
 import '../core/presentation/window_orientation_host.dart';
+import '../shared/ui/liquid_glass.dart';
 import '../features/feed/application/recommendation_reporter.dart';
 import 'shortcut_coordinator.dart';
 import 'image_cache_binding.dart';
@@ -592,44 +594,51 @@ class _BiliAppState extends ConsumerState<BiliApp> {
             builder: (context) {
               final scope = TelevisionScope.maybeOf(context);
               final television = scope?.enabled ?? false;
-              return WindowOrientationHost(
-                window: widget.dependencies.window,
-                orientation: settings.orientation,
-                compactPortrait:
-                    !television && scope?.televisionDisplay != true,
-                child: VideoCompositionScope(
-                  adapter: widget.videoComposition,
-                  child: SmoothScrollScope(
-                    animation: settings.wheelScrollAnimation,
-                    dampingRatio: settings.wheelDampingRatio,
-                    chromiumCurve: settings.chromiumScrollCurve,
-                    distanceMultiplier: settings.wheelScrollDistanceMultiplier,
-                    durationMultiplier: settings.wheelScrollDurationMultiplier,
-                    child: AppInputHost<Object>(
-                      dispatcher: _input,
-                      routes: _input.routes,
-                      onEditingChanged:
-                          widget.dependencies.window.setTextInputActive,
-                      child: WindowShortcutTarget(
-                        window: widget.dependencies.window,
-                        child: AppUpdateHost(
-                          navigatorKey: _router.routerDelegate.navigatorKey,
-                          child: AppNoticeHost(
-                            child: VideoCardInteractionScope(
-                              interactions: cardInteractions,
-                              onNotice: showAppNotice,
-                              hoverPlaybackEnabled:
-                                  !television &&
-                                  settings.videoCardHoverPlayback,
-                              child: LiveCardPreviewScope(
-                                controller: liveCardPreviews,
-                                enabled:
+              return FoldableDisplayHost(
+                child: WindowOrientationHost(
+                  window: widget.dependencies.window,
+                  orientation: settings.orientation,
+                  compactPortrait:
+                      !television && scope?.televisionDisplay != true,
+                  child: VideoCompositionScope(
+                    adapter: widget.videoComposition,
+                    child: SmoothScrollScope(
+                      animation: settings.wheelScrollAnimation,
+                      dampingRatio: settings.wheelDampingRatio,
+                      chromiumCurve: settings.chromiumScrollCurve,
+                      distanceMultiplier:
+                          settings.wheelScrollDistanceMultiplier,
+                      durationMultiplier:
+                          settings.wheelScrollDurationMultiplier,
+                      child: AppInputHost<Object>(
+                        dispatcher: _input,
+                        routes: _input.routes,
+                        onEditingChanged:
+                            widget.dependencies.window.setTextInputActive,
+                        child: WindowShortcutTarget(
+                          window: widget.dependencies.window,
+                          child: AppUpdateHost(
+                            navigatorKey: _router.routerDelegate.navigatorKey,
+                            child: AppNoticeHost(
+                              child: VideoCardInteractionScope(
+                                interactions: cardInteractions,
+                                onNotice: showAppNotice,
+                                hoverPlaybackEnabled:
                                     !television &&
                                     settings.videoCardHoverPlayback,
-                                child: ResponsiveLayoutScope(
-                                  settings: settings.responsiveLayout,
-                                  child: AndroidSystemUi(
-                                    child: child ?? const SizedBox.shrink(),
+                                child: LiveCardPreviewScope(
+                                  controller: liveCardPreviews,
+                                  enabled:
+                                      !television &&
+                                      settings.videoCardHoverPlayback,
+                                  child: ResponsiveLayoutScope(
+                                    settings: settings.responsiveLayout,
+                                    child: LiquidGlassHost(
+                                      materialStyle: settings.materialStyle,
+                                      child: AndroidSystemUi(
+                                        child: child ?? const SizedBox.shrink(),
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),

@@ -12,6 +12,7 @@ import '../../../domain/responsive_layout_settings.dart';
 import '../../../shared/ui/app_notice.dart';
 import '../../../shared/ui/app_dialog.dart';
 import '../../../core/network/api_requests.dart';
+import '../../../core/presentation/foldable_display_scope.dart';
 import '../../../core/presentation/television_playback_scope.dart';
 import '../../../core/presentation/television_scope.dart';
 import '../../../shared/ui/television_playback_layout.dart';
@@ -399,7 +400,12 @@ final class _VideoScreenState extends ConsumerState<VideoScreen> {
           builder: (context, width) {
             final layout = ResponsiveLayoutScope.of(context);
             final tv = TelevisionPlaybackScope.maybeOf(context);
-            final wide = tv != null || width >= layout.playbackSideBySideWidth;
+            final sideBySideWidth =
+                FoldableDisplayScope.effectivePlaybackSideBySideWidth(
+                  context,
+                  layout.playbackSideBySideWidth,
+                );
+            final wide = tv != null || width >= sideBySideWidth;
             final defaultShowInfo = !widget.autoCollapseSidebar;
             bool showInfo() =>
                 tv?.showingDetails ??

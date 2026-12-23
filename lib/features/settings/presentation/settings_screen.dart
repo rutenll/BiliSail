@@ -889,6 +889,17 @@ final class _SettingsCategoryPageState
             value: s.theme,
             onChanged: (v) => _save(() => controller.setTheme(v)),
           ),
+        if (!tv) ...[
+          _choices('界面材质', s.materialStyle, const {
+            AppMaterialStyle.automatic: '自动（iOS 26+ 液态玻璃）',
+            AppMaterialStyle.liquidGlass: '液态玻璃',
+            AppMaterialStyle.standard: '标准',
+          }, controller.setMaterialStyle),
+          const Text(
+            '液态玻璃为悬浮导航栏、顶栏胶囊、弹窗和 HDR 播放控件提供实时折射与高光质感；开启系统「降低透明度」时自动降级。',
+            style: TextStyle(fontSize: 12),
+          ),
+        ],
         if (ref.watch(appIconServiceProvider).surface !=
             AppIconSurface.unsupported)
           AppIconSettings(value: s.appIcon),

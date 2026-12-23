@@ -36,6 +36,7 @@ import '../core/input/input_stroke.dart';
 import '../core/input/shortcut_dispatcher.dart';
 import '../core/presentation/input_scope.dart';
 import '../core/presentation/app_input_host.dart';
+import '../core/presentation/foldable_display_scope.dart';
 import '../core/presentation/workspace_activity.dart';
 import '../features/settings/application/settings_controller.dart';
 import '../features/settings/domain/app_settings.dart';
@@ -610,13 +611,15 @@ final class _WorkspacePage extends ConsumerWidget {
           RecommendationFilter(settings),
           seed: seed,
         ),
-        splitWidth:
-            ref
-                .watch(settingsControllerProvider)
-                .value
-                ?.responsiveLayout
-                .playbackSideBySideWidth ??
-            1000,
+        splitWidth: FoldableDisplayScope.effectivePlaybackSideBySideWidth(
+          context,
+          ref
+                  .watch(settingsControllerProvider)
+                  .value
+                  ?.responsiveLayout
+                  .playbackSideBySideWidth ??
+              1000,
+        ),
         playerBuilder: playerBuilder,
         seedLink: ContentLink.fromUri(location),
         seedAttribution: recommendation,

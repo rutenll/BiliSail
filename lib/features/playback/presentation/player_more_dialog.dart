@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:bili_player/bili_player.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../shared/ui/liquid_glass.dart';
 import '../application/playback_session.dart';
 import '../domain/playback_repository.dart';
 import '../domain/content_playback.dart';
@@ -36,8 +37,62 @@ class PlayerMoreDialog extends StatelessWidget {
 
   Widget _buildDialog(BuildContext context) {
     final narrow = MediaQuery.sizeOf(context).width < 600;
+    final glass = LiquidGlassScope.isEnabled(context);
+    final dialogContent = PlaybackSnapshotBuilder(
+      snapshots: session.snapshots,
+      select: (snapshot) => (snapshot.rate, snapshot.volume),
+      builder: (context, snapshot) => LayoutBuilder(
+        builder: (context, constraints) {
+          final header = Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '更多播放选项',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                IconButton(
+                  tooltip: '关闭更多播放选项',
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+          );
+          final tools = _tools(context, snapshot);
+          // A short area below a tall video must remain scrollable even
+          // when it cannot fit the header at its natural height.
+          if (constraints.maxHeight < 100) {
+            return SingleChildScrollView(
+              key: const ValueKey('player-more-scroll'),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [header, ...tools],
+              ),
+            );
+          }
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              header,
+              Flexible(
+                child: SingleChildScrollView(
+                  key: const ValueKey('player-more-scroll'),
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Column(children: tools),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
     final dialog = Dialog(
       key: const ValueKey('player-more-dialog'),
+      backgroundColor: glass ? Colors.transparent : null,
+      elevation: glass ? 0 : null,
       alignment: narrow ? Alignment.bottomCenter : Alignment.centerRight,
       insetPadding: EdgeInsets.all(narrow ? 12 : 24),
       constraints: BoxConstraints(
@@ -45,57 +100,13 @@ class PlayerMoreDialog extends StatelessWidget {
         maxHeight: MediaQuery.sizeOf(context).height * .85,
       ),
       clipBehavior: Clip.antiAlias,
-      child: PlaybackSnapshotBuilder(
-        snapshots: session.snapshots,
-        select: (snapshot) => (snapshot.rate, snapshot.volume),
-        builder: (context, snapshot) => LayoutBuilder(
-          builder: (context, constraints) {
-            final header = Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '更多播放选项',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: '关闭更多播放选项',
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
-              ),
-            );
-            final tools = _tools(context, snapshot);
-            // A short area below a tall video must remain scrollable even
-            // when it cannot fit the header at its natural height.
-            if (constraints.maxHeight < 100) {
-              return SingleChildScrollView(
-                key: const ValueKey('player-more-scroll'),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [header, ...tools],
-                ),
-              );
-            }
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                header,
-                Flexible(
-                  child: SingleChildScrollView(
-                    key: const ValueKey('player-more-scroll'),
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: Column(children: tools),
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
+      child: glass
+          ? LiquidGlassSurface(
+              borderRadius: BorderRadius.circular(24),
+              variant: LiquidGlassVariant.prominent,
+              child: dialogContent,
+            )
+          : dialogContent,
     );
     if (!narrow) {
       return Stack(

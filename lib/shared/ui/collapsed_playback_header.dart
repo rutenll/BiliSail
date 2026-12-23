@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'liquid_glass.dart';
 import 'playback_navigation.dart';
 
 enum CollapsedPlaybackAction {
@@ -86,52 +87,63 @@ class CollapsedPlaybackOverlay extends StatelessWidget {
 
   Widget _toolbar(BuildContext context, CollapsedPlaybackAction action) {
     final navigation = PlaybackNavigation.maybeOf(context);
-    return Material(
-      color: Theme.of(context).colorScheme.surface,
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: SizedBox(
-          height: kToolbarHeight,
-          child: NavigationToolbar(
-            middleSpacing: 4,
-            leading: navigation != null && navigation.showInPlayer
-                ? Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: '返回',
-                        onPressed: () => onNavigate(navigation.onBack),
-                        icon: const Icon(Icons.arrow_back_rounded),
-                      ),
-                      IconButton(
-                        tooltip: '回到主页',
-                        onPressed: () => onNavigate(navigation.onHome),
-                        icon: const Icon(Icons.home_outlined),
-                      ),
-                    ],
-                  )
-                : null,
-            middle: TextButton.icon(
-              onPressed: onPlay,
-              icon: Icon(
-                action == CollapsedPlaybackAction.replay
-                    ? Icons.replay_rounded
-                    : Icons.play_arrow_rounded,
-              ),
-              label: Text(
-                action.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+    final toolbar = Align(
+      alignment: Alignment.topCenter,
+      child: SizedBox(
+        height: kToolbarHeight,
+        child: NavigationToolbar(
+          middleSpacing: 4,
+          leading: navigation != null && navigation.showInPlayer
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: '返回',
+                      onPressed: () => onNavigate(navigation.onBack),
+                      icon: const Icon(Icons.arrow_back_rounded),
+                    ),
+                    IconButton(
+                      tooltip: '回到主页',
+                      onPressed: () => onNavigate(navigation.onHome),
+                      icon: const Icon(Icons.home_outlined),
+                    ),
+                  ],
+                )
+              : null,
+          middle: TextButton.icon(
+            onPressed: onPlay,
+            icon: Icon(
+              action == CollapsedPlaybackAction.replay
+                  ? Icons.replay_rounded
+                  : Icons.play_arrow_rounded,
             ),
-            trailing: IconButton(
-              tooltip: '更多播放选项',
-              onPressed: onMore,
-              icon: const Icon(Icons.more_horiz),
+            label: Text(
+              action.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
+          ),
+          trailing: IconButton(
+            tooltip: '更多播放选项',
+            onPressed: onMore,
+            icon: const Icon(Icons.more_horiz),
           ),
         ),
       ),
+    );
+    if (LiquidGlassScope.isEnabled(context)) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: LiquidGlassSurface(
+          capsule: true,
+          variant: LiquidGlassVariant.regular,
+          child: toolbar,
+        ),
+      );
+    }
+    return Material(
+      color: Theme.of(context).colorScheme.surface,
+      child: toolbar,
     );
   }
 }

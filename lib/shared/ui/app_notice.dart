@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'liquid_glass.dart';
+
 /// Shows one transient notice above the app's routes without blocking input.
 void showAppNotice(BuildContext context, String message) {
   final host = context.findAncestorStateOfType<_AppNoticeHostState>();
@@ -63,30 +65,55 @@ class _AppNoticeHostState extends State<AppNoticeHost> {
                     alignment: const Alignment(0, .35),
                     child: Semantics(
                       liveRegion: true,
-                      child: Material(
-                        color: theme.colorScheme.inverseSurface.withValues(
-                          alpha: .95,
-                        ),
-                        elevation: 4,
-                        shadowColor: Colors.black26,
-                        borderRadius: BorderRadius.circular(8),
-                        child: Container(
-                          constraints: const BoxConstraints(maxWidth: 320),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 10,
-                          ),
-                          child: Text(
-                            message,
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.onInverseSurface,
-                              fontSize: 13,
-                              height: 1.4,
+                      child: LiquidGlassScope.isEnabled(context)
+                          ? LiquidGlassSurface(
+                              capsule: true,
+                              variant: LiquidGlassVariant.prominent,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 18,
+                                vertical: 10,
+                              ),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 320,
+                                ),
+                                child: Text(
+                                  message,
+                                  textAlign: TextAlign.center,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: theme.colorScheme.onSurface,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ),
+                            )
+                          : Material(
+                              color: theme.colorScheme.inverseSurface
+                                  .withValues(alpha: .95),
+                              elevation: 4,
+                              shadowColor: Colors.black26,
+                              borderRadius: BorderRadius.circular(8),
+                              child: Container(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 320,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 10,
+                                ),
+                                child: Text(
+                                  message,
+                                  textAlign: TextAlign.center,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: theme.colorScheme.onInverseSurface,
+                                    fontSize: 13,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                      ),
                     ),
                   ),
                 ),
