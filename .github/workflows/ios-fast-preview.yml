@@ -1,0 +1,70 @@
+name: iOS Fast Preview (Xcode 26.2)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+env:
+  PUB_HOSTED_URL: https://pub.dev
+
+jobs:
+  build-ios-fast:
+    name: Build ios-arm64 (macos-15 / Xcode 26.2)
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select Xcode 26.2 toolchain
+        shell: bash
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+        run: |
+          test -d "$DEVELOPER_DIR"
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          xcodebuild -version
+          xcrun swift --version
+          xcrun --sdk iphoneos --show-sdk-version
+          pod --version
+      - name: Install iOS libmpv build tools
+        shell: bash
+        run: brew install meson ninja pkg-config
+      - uses: ./.github/actions/restore-flutter
+        id: flutter
+        with:
+          architecture: arm64
+          cache-sdk: true
+      - uses: ./.github/actions/restore-mux
+        id: mux-cache
+        with:
+          target: ios-arm64
+      - name: Build and package iOS unsigned IPA
+        shell: pwsh
+        env:
+          BILISAIL_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BILISAIL_MUX_CACHE: 'true'
+        run: |
+          $version = [regex]::Match((Get-Content pubspec.yaml -Raw), '(?m)^version:\s*(\S+)\s*$').Groups[1].Value
+          ./tool/build-release.ps1 -Target ios-arm64 -Version $version
+      - name: Verify iOS SDK, minimum version and shared audio session in IPA
+        shell: bash
+        run: |
+          plist="$RUNNER_TEMP/Runner-Info.plist"
+          unzip -p artifacts/ios-arm64/release/*-unsigned.ipa Payload/Runner.app/Info.plist > "$plist"
+          unzip -p artifacts/ios-arm64/release/*-unsigned.ipa Payload/Runner.app/Frameworks/Mpv.framework/Mpv > "$RUNNER_TEMP/Mpv"
+          LC_ALL=C grep -aqF 'Unable to activate the iOS playback session.' "$RUNNER_TEMP/Mpv"
+          sdk=$(plutil -extract DTSDKName raw -o - "$plist")
+          minimum=$(plutil -extract MinimumOSVersion raw -o - "$plist")
+          echo "Packaged Runner uses $sdk with deployment target $minimum"
+          [[ "$sdk" == "iphoneos$(xcrun --sdk iphoneos --show-sdk-version)" && "$minimum" == "15.0" ]]
+      - name: Upload iOS IPA artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: BiliSail-ios-arm64-fast-preview
+          path: artifacts/ios-arm64/release/*
+          if-no-files-found: error
+          retention-days: 7

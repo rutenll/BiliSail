@@ -176,11 +176,15 @@ final class FoldableDisplayHandler: NSObject, FlutterStreamHandler {
     }
 
     let supportsReservedRegions: Bool
+    #if compiler(>=6.3)
     if #available(iOS 27.1, *) {
       supportsReservedRegions = true
     } else {
       supportsReservedRegions = false
     }
+    #else
+    supportsReservedRegions = false
+    #endif
 
     let view = observerView ?? activeHostView()
     let bounds = view?.bounds ?? .zero
@@ -190,6 +194,7 @@ final class FoldableDisplayHandler: NSObject, FlutterStreamHandler {
     var divisions: [RegionRecord] = []
     var occlusions: [RegionRecord] = []
 
+    #if compiler(>=6.3)
     if #available(iOS 27.1, *), let target = view {
       let rawDivisions = target.reservedRegions(
         kind: .division,
@@ -234,6 +239,7 @@ final class FoldableDisplayHandler: NSObject, FlutterStreamHandler {
         )
       }
     }
+    #endif
 
     return Snapshot(
       iosMajorVersion: os.majorVersion,
@@ -359,10 +365,12 @@ private final class FoldableObserverView: UIView {
     super.layoutSubviews()
     // Reading reservedRegions inside layoutSubviews registers automatic UIKit
     // invalidation when hinge posture or occlusion regions change on iOS 27.1+.
+    #if compiler(>=6.3)
     if #available(iOS 27.1, *) {
       _ = reservedRegions(kind: .division, options: [.includeInactive])
       _ = reservedRegions(kind: .occlusion)
     }
+    #endif
     onChange()
   }
 
