@@ -394,13 +394,9 @@ final class _LiquidGlassTabPillPainter extends CustomPainter {
     final item = itemKeys[index].currentContext?.findRenderObject();
     if (row is! RenderBox || item is! RenderBox || !item.hasSize) return null;
     final offset = item.localToGlobal(Offset.zero, ancestor: row);
-    const vPad = 3.0;
-    return Rect.fromLTWH(
-      offset.dx,
-      offset.dy + vPad,
-      item.size.width,
-      math.max(24.0, item.size.height - vPad * 2),
-    );
+    final pillHeight = math.min(34.0, math.max(24.0, item.size.height - 6.0));
+    final pillTop = offset.dy + (item.size.height - pillHeight) / 2;
+    return Rect.fromLTWH(offset.dx, pillTop, item.size.width, pillHeight);
   }
 
   @override

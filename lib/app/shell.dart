@@ -2314,95 +2314,136 @@ final class _BiliAppShellState extends State<BiliAppShell>
       VoidCallback onTap, {
       Key? key,
       bool iconOnly = false,
+      bool compactVertical = false,
     }) => Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      padding: EdgeInsets.symmetric(
+        horizontal: glass ? 6 : 10,
+        vertical: compactVertical ? 1.5 : 3,
+      ),
       child: Tooltip(
         message: label,
-        child: Material(
-          color: selected
-              ? (glass
-                    ? glassTokens.activeIndicatorTint
-                    : colors.primaryContainer)
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(glass ? 16 : 12),
-          child: InkWell(
-            key: key,
-            borderRadius: BorderRadius.circular(glass ? 16 : 12),
-            onTap: onTap,
-            child: Semantics(
-              label: iconOnly ? label : null,
-              selected: selected,
-              button: true,
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: extended ? 14 : 4,
-                  vertical: iconOnly ? 8 : 13,
-                ),
-                child: iconOnly
-                    ? Center(
-                        child: Icon(
-                          icon,
-                          size: 21,
-                          color: selected
-                              ? colors.primary
-                              : colors.onSurfaceVariant,
-                        ),
-                      )
-                    : extended
-                    ? Row(
-                        children: [
-                          Icon(
+        child: DecoratedBox(
+          decoration: selected && glass
+              ? BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: Theme.of(context).brightness == Brightness.dark
+                        ? [
+                            const Color(0x38FFFFFF),
+                            colors.primary.withValues(alpha: 0.16),
+                          ]
+                        : [
+                            const Color(0x96FFFFFF),
+                            colors.primary.withValues(alpha: 0.12),
+                          ],
+                  ),
+                  border: Border.all(
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? const Color(0x52FFFFFF)
+                        : const Color(0xCCFFFFFF),
+                    width: 0.9,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: glassTokens.shadowColor.withValues(
+                        alpha: Theme.of(context).brightness == Brightness.dark
+                            ? 0.28
+                            : 0.10,
+                      ),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                )
+              : const BoxDecoration(),
+          child: Material(
+            color: selected && !glass
+                ? colors.primaryContainer
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(glass ? 18 : 12),
+            child: InkWell(
+              key: key,
+              borderRadius: BorderRadius.circular(glass ? 18 : 12),
+              onTap: onTap,
+              child: Semantics(
+                label: iconOnly ? label : null,
+                selected: selected,
+                button: true,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: extended ? 14 : 4,
+                    vertical: iconOnly
+                        ? (compactVertical ? 6 : 8)
+                        : (compactVertical ? 7 : 13),
+                  ),
+                  child: iconOnly
+                      ? Center(
+                          child: Icon(
                             icon,
                             size: 21,
                             color: selected
                                 ? colors.primary
                                 : colors.onSurfaceVariant,
                           ),
-                          const SizedBox(width: 12),
-                          Flexible(
-                            child: Text(
+                        )
+                      : extended
+                      ? Row(
+                          children: [
+                            Icon(
+                              icon,
+                              size: 21,
+                              color: selected
+                                  ? colors.primary
+                                  : colors.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 12),
+                            Flexible(
+                              child: Text(
+                                label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: selected
+                                      ? colors.primary
+                                      : colors.onSurface,
+                                  fontWeight: selected
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                ),
+                              ),
+                            ),
+                          ],
+                        )
+                      : Column(
+                          children: [
+                            Icon(
+                              icon,
+                              size: compactVertical ? 20 : 21,
+                              color: selected
+                                  ? colors.primary
+                                  : colors.onSurfaceVariant,
+                            ),
+                            SizedBox(height: compactVertical ? 2 : 4),
+                            Text(
                               label,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
+                                fontSize: compactVertical ? 11 : 12,
+                                height: compactVertical ? 14 / 11 : 17 / 12,
                                 color: selected
                                     ? colors.primary
-                                    : colors.onSurface,
-                                fontWeight: selected
-                                    ? FontWeight.w600
-                                    : FontWeight.w400,
+                                    : Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.color,
                               ),
                             ),
-                          ),
-                        ],
-                      )
-                    : Column(
-                        children: [
-                          Icon(
-                            icon,
-                            size: 21,
-                            color: selected
-                                ? colors.primary
-                                : colors.onSurfaceVariant,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              height: 17 / 12,
-                              color: selected
-                                  ? colors.primary
-                                  : Theme.of(context)
-                                        .textTheme
-                                        .bodySmall
-                                        ?.color,
-                            ),
-                          ),
-                        ],
-                      ),
+                          ],
+                        ),
+                ),
               ),
             ),
           ),
@@ -2412,24 +2453,25 @@ final class _BiliAppShellState extends State<BiliAppShell>
     final content = LayoutBuilder(
       builder: (context, constraints) {
         final compactTools = constraints.maxHeight < 430;
+        final compactVertical = constraints.maxHeight < 680;
         return Column(
           key: const ValueKey('workspace-side-navigation'),
           children: [
             Expanded(
               child: ListView(
                 key: const ValueKey('workspace-primary-navigation'),
-                padding: const EdgeInsets.only(top: 8),
+                padding: EdgeInsets.only(top: compactVertical ? 6 : 8),
                 children: [
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
+                    padding: EdgeInsets.only(bottom: compactVertical ? 4 : 8),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Image.asset(
                           widget.appIcon.asset,
                           key: const ValueKey('workspace-brand-logo'),
-                          width: 36,
-                          height: 36,
+                          width: compactVertical ? 32 : 36,
+                          height: compactVertical ? 32 : 36,
                           excludeFromSemantics: true,
                         ),
                         if (extended) ...[
@@ -2458,6 +2500,7 @@ final class _BiliAppShellState extends State<BiliAppShell>
                       !_frameTab(context).isPlayback && section == item,
                       () => _selectSection(item, compact: _compactChannels),
                       key: ValueKey('workspace-nav-${item.name}'),
+                      compactVertical: compactVertical,
                     ),
                 ],
               ),
@@ -2472,13 +2515,13 @@ final class _BiliAppShellState extends State<BiliAppShell>
                 key: const ValueKey('workspace-utility-navigation'),
                 reverse: true,
                 child: Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
+                  padding: EdgeInsets.only(bottom: compactVertical ? 6 : 12),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 20),
-                        child: Divider(height: 16),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: Divider(height: compactVertical ? 10 : 16),
                       ),
                       entry(
                         '消息',
@@ -2490,6 +2533,7 @@ final class _BiliAppShellState extends State<BiliAppShell>
                         ),
                         key: const ValueKey('workspace-nav-messages'),
                         iconOnly: compactTools,
+                        compactVertical: compactVertical,
                       ),
                       entry(
                         '下载',
@@ -2501,6 +2545,7 @@ final class _BiliAppShellState extends State<BiliAppShell>
                         ),
                         key: const ValueKey('workspace-nav-downloads'),
                         iconOnly: compactTools,
+                        compactVertical: compactVertical,
                       ),
                       entry(
                         '设置',
@@ -2512,6 +2557,7 @@ final class _BiliAppShellState extends State<BiliAppShell>
                         ),
                         key: const ValueKey('workspace-nav-settings'),
                         iconOnly: compactTools,
+                        compactVertical: compactVertical,
                       ),
                     ],
                   ),
@@ -2623,6 +2669,7 @@ final class _BiliAppShellState extends State<BiliAppShell>
     atSelectedDestination: atSelectedDestination,
     iconSize: _bottomNavigationIconSize + 3,
     labelStyle: _bottomNavigationLabelStyle,
+    maxWidth: sections.length >= 6 ? 496.0 : 420.0,
     onSelected: (item) => _selectSection(item, compact: true),
   );
 
