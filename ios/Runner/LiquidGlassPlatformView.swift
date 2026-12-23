@@ -113,7 +113,13 @@ private final class LiquidGlassPlatformView: NSObject, FlutterPlatformView {
       let glass = UIGlassEffect(style: styleName == "regular" ? .regular : .clear)
       glass.isInteractive = interactive
       if let tintColor {
-        glass.tintColor = tintColor
+        var r: CGFloat = 0
+        var g: CGFloat = 0
+        var b: CGFloat = 0
+        var a: CGFloat = 0
+        if tintColor.getRed(&r, green: &g, blue: &b, alpha: &a), a > 0.01 {
+          glass.tintColor = UIColor(red: r, green: g, blue: b, alpha: min(a, 0.16))
+        }
       }
       effectView.effect = glass
       // Always use cornerConfiguration on iOS 26+ instead of CALayer.cornerRadius

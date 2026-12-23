@@ -52,6 +52,7 @@ import '../shared/ui/playback_navigation.dart';
 import '../shared/ui/workspace_link.dart';
 import '../shared/ui/app_dialog.dart';
 import '../shared/ui/liquid_glass.dart';
+import '../shared/ui/liquid_glass_tab_bar.dart';
 import '../shared/ui/paging_tab_strip.dart';
 import '../shared/ui/page_tab_style.dart';
 import '../shared/ui/page_toolbar.dart';
@@ -242,7 +243,7 @@ typedef _TabClick = ({
 final class _BiliAppShellState extends State<BiliAppShell>
     with WidgetsBindingObserver {
   static const _bottomNavigationHeight = 52.0;
-  static const _liquidGlassBottomNavigationHeight = 68.0;
+  static const _liquidGlassBottomNavigationHeight = 76.0;
   static const _bottomNavigationIconSize = 16.0;
   static const _sidebarRailWidth = 76.0;
   static final _navigationButtonStyle = desktopCaptionButtonStyle.copyWith(
@@ -1357,14 +1358,17 @@ final class _BiliAppShellState extends State<BiliAppShell>
                 ],
               ];
               final glass = _liquidGlass;
+              final systemBottomInset = MediaQuery.paddingOf(context).bottom;
+              final effectiveNavigationHeight = glass
+                  ? _liquidGlassBottomNavigationHeight +
+                        (systemBottomInset > 0 ? systemBottomInset * 0.45 : 0.0)
+                  : _bottomNavigationHeight;
               return BottomNavigationScrollRegion(
                 destination: (tab.id, tab.location),
                 navigation: bottomNavigation
                     ? _bottomNavigation(context)
                     : null,
-                navigationHeight: glass
-                    ? _liquidGlassBottomNavigationHeight
-                    : _bottomNavigationHeight,
+                navigationHeight: effectiveNavigationHeight,
                 overlayNavigation: glass,
                 // Scaffold removes the keyboard insets from its body's MediaQuery.
                 keyboardOpen: View.of(context).viewInsets.bottom > 0,
@@ -1378,6 +1382,8 @@ final class _BiliAppShellState extends State<BiliAppShell>
                       )
                     : null,
                 // Paint behind the top inset while keeping the workspace inside it.
+                // In Liquid Glass bottom-bar mode, let scrolling content flow
+                // full-bleed behind the floating glass dock and Home Indicator.
                 frameBuilder: (_, body, featuredBottomCollapsed) =>
                     MobilePlaybackStatusBar(
                       enabled: tab.isPlayback || featuredBottomCollapsed,
@@ -1391,7 +1397,7 @@ final class _BiliAppShellState extends State<BiliAppShell>
                         left: !immersive,
                         right: !immersive,
                         top: !immersive,
-                        bottom: !immersive,
+                        bottom: !immersive && !(glass && bottomNavigation),
                         child: Column(
                           children: [
                             if (!_television) ...header,
@@ -2601,111 +2607,24 @@ final class _BiliAppShellState extends State<BiliAppShell>
     required List<WorkspaceSection> sections,
     required WorkspaceSection? selected,
     required bool atSelectedDestination,
-  }) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final glassTokens =
-        theme.extension<BiliGlassTheme>() ??
-        BiliGlassTheme.forBrightness(theme.brightness);
-    final reduceMotion = shouldReduceMotion(context);
-    return Align(
-      key: const ValueKey('workspace-bottom-navigation'),
-      alignment: Alignment.bottomCenter,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: LiquidGlassSurface(
-            capsule: true,
-            variant: LiquidGlassVariant.regular,
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-            child: SizedBox(
-              height: 48,
-              child: Row(
-                children: [
-                  for (final item in sections)
-                    Expanded(
-                      child: Builder(
-                        builder: (context) {
-                          final isSelected = item == selected;
-                          return Tooltip(
-                            message: item.label,
-                            child: Semantics(
-                              selected: isSelected,
-                              button: true,
-                              label: item.label,
-                              child: InkWell(
-                                key: ValueKey('workspace-bottom-${item.name}'),
-                                borderRadius: BorderRadius.circular(24),
-                                onTap: () {
-                                  if (!isSelected || !atSelectedDestination) {
-                                    _selectSection(item, compact: true);
-                                  }
-                                },
-                                child: AnimatedContainer(
-                                  duration: reduceMotion
-                                      ? Duration.zero
-                                      : const Duration(milliseconds: 220),
-                                  curve: Curves.easeOutCubic,
-                                  decoration: BoxDecoration(
-                                    color: isSelected
-                                        ? glassTokens.activeIndicatorTint
-                                        : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(24),
-                                  ),
-                                  child: Center(
-                                    child: ExcludeSemantics(
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            _sectionIcon(
-                                              item,
-                                              selected: isSelected,
-                                            ),
-                                            size: _bottomNavigationIconSize + 2,
-                                            color: isSelected
-                                                ? colors.primary
-                                                : colors.onSurfaceVariant,
-                                          ),
-                                          const SizedBox(height: 1),
-                                          MediaQuery.withClampedTextScaling(
-                                            maxScaleFactor: 1.3,
-                                            child: Text(
-                                              item.label,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: _bottomNavigationLabelStyle
-                                                  .copyWith(
-                                                    fontWeight: isSelected
-                                                        ? FontWeight.w600
-                                                        : FontWeight.w400,
-                                                    color: isSelected
-                                                        ? colors.primary
-                                                        : colors
-                                                              .onSurfaceVariant,
-                                                  ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
+  }) => LiquidGlassTabBar<WorkspaceSection>(
+    key: const ValueKey('workspace-bottom-navigation'),
+    items: [
+      for (final item in sections)
+        LiquidGlassTabItem<WorkspaceSection>(
+          value: item,
+          label: item.label,
+          icon: _sectionIcon(item, selected: false),
+          selectedIcon: _sectionIcon(item, selected: true),
+          key: ValueKey('workspace-bottom-${item.name}'),
         ),
-      ),
-    );
-  }
+    ],
+    selected: selected,
+    atSelectedDestination: atSelectedDestination,
+    iconSize: _bottomNavigationIconSize + 3,
+    labelStyle: _bottomNavigationLabelStyle,
+    onSelected: (item) => _selectSection(item, compact: true),
+  );
 
   Widget _unselectedBottomNavigation(
     BuildContext context,

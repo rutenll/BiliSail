@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -194,9 +196,10 @@ class _BottomNavigationScrollRegionState
               ? MediaQuery(
                   data: MediaQuery.of(context).copyWith(
                     padding: MediaQuery.paddingOf(context).copyWith(
-                      bottom:
-                          MediaQuery.paddingOf(context).bottom +
-                          widget.navigationHeight,
+                      bottom: math.max(
+                        MediaQuery.paddingOf(context).bottom,
+                        widget.navigationHeight,
+                      ),
                     ),
                   ),
                   child: FeaturedNavigationScope(
@@ -243,9 +246,15 @@ class _BottomNavigationScrollRegionState
             right: 0,
             bottom: 0,
             height: widget.navigationHeight,
-            child: ClipRect(
-              child: _animatedNavigation(context, navigation, visible: showBar),
-            ),
+            child: widget.overlayNavigation && showBar
+                ? _animatedNavigation(context, navigation, visible: showBar)
+                : ClipRect(
+                    child: _animatedNavigation(
+                      context,
+                      navigation,
+                      visible: showBar,
+                    ),
+                  ),
           ),
       ],
     );

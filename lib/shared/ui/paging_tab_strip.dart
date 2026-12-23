@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../../core/presentation/motion_preferences.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -108,6 +110,9 @@ final class _PagingTabStripState<T extends Object>
     super.initState();
     _fallback.addListener(_onProgressChanged);
     widget.progress?.addListener(_onProgressChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
@@ -220,32 +225,46 @@ final class _PagingTabStripState<T extends Object>
           widget.value == null ? 0 : _weight(index, position);
 
       final glass = LiquidGlassScope.isEnabled(context);
+      final dark = Theme.of(context).brightness == Brightness.dark;
       final glassTokens =
           Theme.of(context).extension<BiliGlassTheme>() ??
           BiliGlassTheme.forBrightness(Theme.of(context).brightness);
       Color fillColor(int index) {
+        if (glass) return Colors.transparent;
         final opacity = weight(index);
         if (opacity == 0) return Colors.transparent;
         // Interpolating RGB toward transparent black darkens the pill mid-fade.
-        final fill = glass
-            ? glassTokens.activeIndicatorTint
-            : colors.primaryContainer;
+        final fill = colors.primaryContainer;
         return fill.withValues(alpha: fill.a * opacity);
       }
 
+      final keys = [
+        for (final tab in widget.tabs)
+          _itemKeys.putIfAbsent(tab, GlobalKey.new),
+      ];
+
       return CustomPaint(
-        foregroundPainter: _PagingIndicatorPainter(
-          rowKey: _rowKey,
-          itemKeys: [
-            for (final tab in widget.tabs)
-              _itemKeys.putIfAbsent(tab, GlobalKey.new),
-          ],
-          position: position,
-          color: colors.primary,
-          height: widget.indicatorHeight,
-          fullWidth: widget.fullWidthIndicator,
-          visible: !widget.filledSelection && widget.value != null,
-        ),
+        painter: glass && widget.value != null
+            ? _LiquidGlassTabPillPainter(
+                rowKey: _rowKey,
+                itemKeys: keys,
+                position: position,
+                primary: colors.primary,
+                tokens: glassTokens,
+                dark: dark,
+              )
+            : null,
+        foregroundPainter: glass
+            ? null
+            : _PagingIndicatorPainter(
+                rowKey: _rowKey,
+                itemKeys: keys,
+                position: position,
+                color: colors.primary,
+                height: widget.indicatorHeight,
+                fullWidth: widget.fullWidthIndicator,
+                visible: !widget.filledSelection && widget.value != null,
+              ),
         child: Row(
           key: _rowKey,
           mainAxisSize: MainAxisSize.min,
@@ -263,14 +282,17 @@ final class _PagingTabStripState<T extends Object>
                       onPressed: () => widget.onSelected(tab),
                       style: widget.buttonStyle.copyWith(
                         animationDuration: Duration.zero,
-                        backgroundColor: widget.filledSelection
+                        backgroundColor: widget.filledSelection || glass
                             ? WidgetStatePropertyAll(fillColor(index))
                             : null,
                         foregroundColor: WidgetStatePropertyAll(
                           Color.lerp(inactive, colors.primary, weight(index)),
                         ),
                       ),
-                      child: widget.fullWidthIndicator || widget.filledSelection
+                      child:
+                          widget.fullWidthIndicator ||
+                              widget.filledSelection ||
+                              glass
                           ? widget.labelBuilder(context, tab)
                           : Column(
                               mainAxisAlignment: MainAxisAlignment.center,
@@ -342,4 +364,140 @@ final class _PagingIndicatorPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_PagingIndicatorPainter oldDelegate) => true;
+}
+
+/// Fluid Apple Liquid Glass capsule indicator for [PagingTabStrip].
+///
+/// Tracks horizontal swipe progress continuously with asymmetric lead/trail
+/// liquid stretching (`easeOut` leading edge + `easeIn` trailing edge),
+/// subtle vertical squish mid-flight, translucent crystal sheen, and a sharp
+/// top-left Fresnel specular rim.
+final class _LiquidGlassTabPillPainter extends CustomPainter {
+  const _LiquidGlassTabPillPainter({
+    required this.rowKey,
+    required this.itemKeys,
+    required this.position,
+    required this.primary,
+    required this.tokens,
+    required this.dark,
+  });
+
+  final GlobalKey rowKey;
+  final List<GlobalKey> itemKeys;
+  final double position;
+  final Color primary;
+  final BiliGlassTheme tokens;
+  final bool dark;
+
+  Rect? _itemRect(int index) {
+    final row = rowKey.currentContext?.findRenderObject();
+    final item = itemKeys[index].currentContext?.findRenderObject();
+    if (row is! RenderBox || item is! RenderBox || !item.hasSize) return null;
+    final offset = item.localToGlobal(Offset.zero, ancestor: row);
+    const vPad = 3.0;
+    return Rect.fromLTWH(
+      offset.dx,
+      offset.dy + vPad,
+      item.size.width,
+      math.max(24.0, item.size.height - vPad * 2),
+    );
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (itemKeys.isEmpty) return;
+    final value = position.clamp(0.0, (itemKeys.length - 1).toDouble());
+    final startIdx = value.floor();
+    final endIdx = value.ceil();
+    final source = _itemRect(startIdx);
+    final target = _itemRect(endIdx);
+    if (source == null || target == null) return;
+
+    final fract = value - startIdx;
+    // Asymmetric lead/trail curves make the glass pill stretch organically
+    // between adjacent tabs as the user swipes left/right.
+    final lead = Curves.easeOutCubic.transform(fract);
+    final trail = Curves.easeInCubic.transform(fract);
+    final stretchPulse = math.sin(math.pi * fract);
+
+    final movingRight = target.left >= source.left;
+    final left = movingRight
+        ? source.left + (target.left - source.left) * trail
+        : source.left + (target.left - source.left) * lead;
+    final right = movingRight
+        ? source.right + (target.right - source.right) * lead
+        : source.right + (target.right - source.right) * trail;
+    final top =
+        source.top + (target.top - source.top) * fract + stretchPulse * 1.4;
+    final bottom =
+        source.bottom +
+        (target.bottom - source.bottom) * fract -
+        stretchPulse * 1.4;
+
+    final rect = Rect.fromLTRB(
+      math.min(left, right),
+      math.min(top, bottom - 2.0),
+      math.max(left, right),
+      math.max(top + 2.0, bottom),
+    );
+    final radius = Radius.circular(rect.height / 2);
+    final rrect = RRect.fromRectAndRadius(rect, radius);
+
+    // Subtle lifted shadow underneath the sliding glass droplet.
+    final shadowPaint = Paint()
+      ..color = tokens.shadowColor.withValues(
+        alpha: dark
+            ? (0.36 + stretchPulse * 0.16)
+            : (0.12 + stretchPulse * 0.08),
+      )
+      ..maskFilter = MaskFilter.blur(
+        BlurStyle.normal,
+        4.0 + stretchPulse * 3.0,
+      );
+    canvas.drawRRect(rrect.shift(Offset(0, 1.5 + stretchPulse)), shadowPaint);
+
+    // Translucent crystal glass fill with subtle primary accent & sheen.
+    final fillPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: dark
+            ? [
+                Color.lerp(
+                  const Color(0x36FFFFFF),
+                  primary.withValues(alpha: 0.24),
+                  0.30,
+                )!,
+                const Color(0x18FFFFFF),
+              ]
+            : [
+                Color.lerp(
+                  const Color(0x92FFFFFF),
+                  primary.withValues(alpha: 0.14),
+                  0.22,
+                )!,
+                const Color(0x46FFFFFF),
+              ],
+      ).createShader(rect);
+    canvas.drawRRect(rrect, fillPaint);
+
+    // Crisp Fresnel specular rim highlighting top-left & bottom-right bevels.
+    final rimPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0 + stretchPulse * 0.25
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          tokens.specularTop,
+          tokens.specularTop.withValues(alpha: dark ? 0.12 : 0.22),
+          tokens.specularBottom,
+        ],
+        stops: const [0.0, 0.50, 1.0],
+      ).createShader(rect);
+    canvas.drawRRect(rrect.deflate(0.5), rimPaint);
+  }
+
+  @override
+  bool shouldRepaint(_LiquidGlassTabPillPainter oldDelegate) => true;
 }

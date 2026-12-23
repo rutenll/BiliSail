@@ -4,6 +4,7 @@ import 'package:bilisail/core/presentation/foldable_display_scope.dart';
 import 'package:bilisail/domain/app_material_style.dart';
 import 'package:bilisail/domain/responsive_layout_settings.dart';
 import 'package:bilisail/shared/ui/liquid_glass.dart';
+import 'package:bilisail/shared/ui/liquid_glass_tab_bar.dart';
 import 'package:bilisail/shared/ui/playback_page_layout.dart';
 import 'package:bilisail/shared/ui/responsive_card_grid.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -107,6 +108,77 @@ void main() {
         );
         expect(find.text('Accessible Surface'), findsOneWidget);
         expect(find.byType(BackdropFilter), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'LiquidGlassTabBar supports tap selection and horizontal drag scrubbing',
+      (tester) async {
+        String selected = 'home';
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: BiliTheme.light(),
+            home: StatefulBuilder(
+              builder: (context, setState) => LiquidGlassScope(
+                enabled: true,
+                nativeBackingAvailable: false,
+                reduceTransparency: false,
+                child: Scaffold(
+                  body: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: SizedBox(
+                      width: 390,
+                      height: 84,
+                      child: LiquidGlassTabBar<String>(
+                        items: const [
+                          LiquidGlassTabItem(
+                            value: 'home',
+                            label: '首页',
+                            icon: Icons.home_outlined,
+                            selectedIcon: Icons.home_rounded,
+                            key: ValueKey('tab-home'),
+                          ),
+                          LiquidGlassTabItem(
+                            value: 'dynamic',
+                            label: '动态',
+                            icon: Icons.bolt_outlined,
+                            selectedIcon: Icons.bolt_rounded,
+                            key: ValueKey('tab-dynamic'),
+                          ),
+                          LiquidGlassTabItem(
+                            value: 'mine',
+                            label: '我的',
+                            icon: Icons.person_outline,
+                            selectedIcon: Icons.person_rounded,
+                            key: ValueKey('tab-mine'),
+                          ),
+                        ],
+                        selected: selected,
+                        atSelectedDestination: true,
+                        onSelected: (value) => setState(() => selected = value),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        expect(selected, 'home');
+        await tester.tap(find.byKey(const ValueKey('tab-dynamic')));
+        await tester.pumpAndSettle();
+        expect(selected, 'dynamic');
+
+        // Drag from first tab across to third tab to scrub like iOS 26/27.
+        final start = tester.getCenter(find.byKey(const ValueKey('tab-home')));
+        final end = tester.getCenter(find.byKey(const ValueKey('tab-mine')));
+        final gesture = await tester.startGesture(start);
+        await gesture.moveTo(end);
+        await tester.pump();
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(selected, 'mine');
       },
     );
   });

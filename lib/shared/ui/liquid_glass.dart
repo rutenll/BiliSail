@@ -29,27 +29,27 @@ final class BiliGlassTheme extends ThemeExtension<BiliGlassTheme> {
       brightness == Brightness.dark ? darkTokens : lightTokens;
 
   static const lightTokens = BiliGlassTheme(
-    regularTint: Color(0x9EF6F9FC),
-    clearTint: Color(0x38FFFFFF),
-    prominentTint: Color(0xCCFFFFFF),
-    subtleTint: Color(0x7AF2F6FA),
-    activeIndicatorTint: Color(0x30D94B68),
-    specularTop: Color(0xCCFFFFFF),
-    specularBottom: Color(0x45B8C8DC),
-    shadowColor: Color(0x24122236),
+    regularTint: Color(0x2EFFFFFF),
+    clearTint: Color(0x14FFFFFF),
+    prominentTint: Color(0x70FFFFFF),
+    subtleTint: Color(0x22FFFFFF),
+    activeIndicatorTint: Color(0x38FFFFFF),
+    specularTop: Color(0xEEFFFFFF),
+    specularBottom: Color(0x78CBE0F5),
+    shadowColor: Color(0x2A0D1B2A),
     highContrastSurfaceLight: Color(0xF5F8FBFF),
     highContrastSurfaceDark: Color(0xF21C2530),
   );
 
   static const darkTokens = BiliGlassTheme(
-    regularTint: Color(0x881B2532),
-    clearTint: Color(0x3D121821),
-    prominentTint: Color(0xB81E2A38),
-    subtleTint: Color(0x66223040),
-    activeIndicatorTint: Color(0x44EF8399),
-    specularTop: Color(0x52FFFFFF),
-    specularBottom: Color(0x1E8FB0D4),
-    shadowColor: Color(0x66000000),
+    regularTint: Color(0x3A111924),
+    clearTint: Color(0x1A0B1018),
+    prominentTint: Color(0x6E17212E),
+    subtleTint: Color(0x2615202D),
+    activeIndicatorTint: Color(0x32FFFFFF),
+    specularTop: Color(0x8EFFFFFF),
+    specularBottom: Color(0x429CC2E8),
+    shadowColor: Color(0x78000000),
     highContrastSurfaceLight: Color(0xF5F8FBFF),
     highContrastSurfaceDark: Color(0xF21C2530),
   );
@@ -264,6 +264,9 @@ final class LiquidGlassSurface extends StatelessWidget {
     this.tint,
     this.padding,
     this.shadows,
+    this.magnification,
+    this.refractionStrength,
+    this.blurSigma,
     this.forceEnable = false,
   });
 
@@ -280,6 +283,16 @@ final class LiquidGlassSurface extends StatelessWidget {
   final Color? tint;
   final EdgeInsetsGeometry? padding;
   final List<BoxShadow>? shadows;
+
+  /// Optional interior convex lens magnification (e.g. 0.08–0.12 for the
+  /// lifted sliding droplet in the Liquid Glass tab bar).
+  final double? magnification;
+
+  /// Optional override for perimeter meniscus refraction intensity.
+  final double? refractionStrength;
+
+  /// Optional override for backdrop blur sigma.
+  final double? blurSigma;
   final bool forceEnable;
 
   @override
@@ -431,13 +444,15 @@ final class LiquidGlassSurface extends StatelessWidget {
     Color baseTint,
     bool dark,
   ) {
+    // Keep the surface wash whisper-thin so live refracted colors shine
+    // clearly through the glass instead of turning into frosted acrylic.
     final topOpacity = switch (variant) {
-      LiquidGlassVariant.clear => dark ? 0.16 : 0.24,
-      LiquidGlassVariant.subtle => dark ? 0.22 : 0.36,
-      LiquidGlassVariant.regular => dark ? 0.30 : 0.44,
-      LiquidGlassVariant.prominent => dark ? 0.44 : 0.62,
+      LiquidGlassVariant.clear => dark ? 0.04 : 0.07,
+      LiquidGlassVariant.subtle => dark ? 0.07 : 0.11,
+      LiquidGlassVariant.regular => dark ? 0.10 : 0.15,
+      LiquidGlassVariant.prominent => dark ? 0.20 : 0.28,
     };
-    final bottomOpacity = (topOpacity * 0.72).clamp(0.05, 0.9);
+    final bottomOpacity = (topOpacity * 0.45).clamp(0.02, 0.30);
     return LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
@@ -445,7 +460,7 @@ final class LiquidGlassSurface extends StatelessWidget {
         Color.lerp(
           baseTint.withValues(alpha: topOpacity),
           tokens.specularTop,
-          dark ? 0.08 : 0.18,
+          dark ? 0.14 : 0.28,
         )!,
         baseTint.withValues(alpha: bottomOpacity),
       ],
@@ -468,12 +483,14 @@ final class LiquidGlassSurface extends StatelessWidget {
     required bool dark,
     required Color tint,
   }) {
-    final sigma = switch (variant) {
-      LiquidGlassVariant.clear => 12.0,
-      LiquidGlassVariant.subtle => 16.0,
-      LiquidGlassVariant.regular => 22.0,
-      LiquidGlassVariant.prominent => 28.0,
-    };
+    final sigma =
+        blurSigma ??
+        switch (variant) {
+          LiquidGlassVariant.clear => 1.8,
+          LiquidGlassVariant.subtle => 4.0,
+          LiquidGlassVariant.regular => 6.0,
+          LiquidGlassVariant.prominent => 11.0,
+        };
     final blur = ui.ImageFilter.blur(
       sigmaX: sigma,
       sigmaY: sigma,
@@ -483,24 +500,34 @@ final class LiquidGlassSurface extends StatelessWidget {
       return blur;
     }
     final shader = program.fragmentShader();
-    final refraction = switch (variant) {
-      LiquidGlassVariant.clear => 0.30,
-      LiquidGlassVariant.regular => 0.24,
-      LiquidGlassVariant.prominent => 0.20,
-      LiquidGlassVariant.subtle => 0.16,
-    };
+    final refraction =
+        refractionStrength ??
+        switch (variant) {
+          LiquidGlassVariant.clear => 0.88,
+          LiquidGlassVariant.regular => 0.72,
+          LiquidGlassVariant.prominent => 0.56,
+          LiquidGlassVariant.subtle => 0.50,
+        };
     final chromatic = switch (variant) {
-      LiquidGlassVariant.clear => 0.0085,
-      LiquidGlassVariant.regular => 0.0065,
-      LiquidGlassVariant.prominent => 0.0045,
-      LiquidGlassVariant.subtle => 0.0035,
+      LiquidGlassVariant.clear => 0.015,
+      LiquidGlassVariant.regular => 0.011,
+      LiquidGlassVariant.prominent => 0.007,
+      LiquidGlassVariant.subtle => 0.006,
     };
     final vibrancy = switch (variant) {
       LiquidGlassVariant.clear => 1.38,
       LiquidGlassVariant.regular => 1.32,
       LiquidGlassVariant.prominent => 1.24,
-      LiquidGlassVariant.subtle => 1.20,
+      LiquidGlassVariant.subtle => 1.22,
     };
+    final magnify =
+        magnification ??
+        switch (variant) {
+          LiquidGlassVariant.clear => 0.045,
+          LiquidGlassVariant.regular => 0.025,
+          LiquidGlassVariant.prominent => 0.015,
+          LiquidGlassVariant.subtle => 0.018,
+        };
     // Indices 0 & 1 are populated by Impeller with uSize.
     shader.setFloat(2, cornerPx);
     shader.setFloat(3, refraction);
@@ -510,7 +537,8 @@ final class LiquidGlassSurface extends StatelessWidget {
     shader.setFloat(7, tint.r);
     shader.setFloat(8, tint.g);
     shader.setFloat(9, tint.b);
-    shader.setFloat(10, tint.a * 0.45);
+    shader.setFloat(10, (tint.a * 0.28).clamp(0.0, 0.22));
+    shader.setFloat(11, magnify);
     return ui.ImageFilter.compose(
       outer: ui.ImageFilter.shader(shader),
       inner: blur,
