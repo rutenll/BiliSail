@@ -1,4 +1,4 @@
-name: iOS Fast Preview (Xcode 26.2)
+name: iOS Fast Preview (Intel macOS)
 
 on:
   workflow_dispatch:
@@ -12,20 +12,26 @@ env:
 
 jobs:
   build-ios-fast:
-    name: Build ios-arm64 (macos-15 / Xcode 26.2)
-    runs-on: macos-15
-    timeout-minutes: 45
+    name: Build ios-arm64 (macos-15-intel)
+    runs-on: macos-15-intel
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Select Xcode 26.2 toolchain
+      - name: Select latest Xcode 26/27 toolchain
         shell: bash
-        env:
-          DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
         run: |
-          test -d "$DEVELOPER_DIR"
-          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          ls -d /Applications/Xcode*.app
+          chosen=""
+          for candidate in /Applications/Xcode_27*.app /Applications/Xcode_26*.app /Applications/Xcode.app; do
+            if [[ -d "$candidate/Contents/Developer" ]]; then
+              chosen="$candidate/Contents/Developer"
+            fi
+          done
+          test -n "$chosen"
+          echo "DEVELOPER_DIR=$chosen" >> "$GITHUB_ENV"
+          export DEVELOPER_DIR="$chosen"
           xcodebuild -version
           xcrun swift --version
           xcrun --sdk iphoneos --show-sdk-version
@@ -36,7 +42,7 @@ jobs:
       - uses: ./.github/actions/restore-flutter
         id: flutter
         with:
-          architecture: arm64
+          architecture: x64
           cache-sdk: true
       - uses: ./.github/actions/restore-mux
         id: mux-cache
