@@ -25,11 +25,10 @@ final class LiquidGlassTabItem<T extends Object> {
   final Key? key;
 }
 
-/// Apple iOS 26/27 style floating horizontal Liquid Glass tab bar with a
-/// continuous, finger-draggable magnifying glass droplet, velocity-driven
-/// liquid squash and stretch, spring physics, and haptic tab-crossing feedback.
-///
-/// Tuned for both Light and Dark themes.
+/// Apple iOS 26/27 style floating horizontal Liquid Glass tab bar backed by
+/// native `UIGlassEffect` on iOS 26+ (crystal clear on both pure white and dark
+/// backgrounds), with a fluid finger-draggable magnifying droplet and a live
+/// floating Liquid Glass label callout above the thumb while sliding.
 final class LiquidGlassTabBar<T extends Object> extends StatefulWidget {
   const LiquidGlassTabBar({
     super.key,
@@ -71,8 +70,8 @@ final class _LiquidGlassTabBarState<T extends Object>
   );
   late final AnimationController _lift = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 220),
-    reverseDuration: const Duration(milliseconds: 260),
+    duration: const Duration(milliseconds: 200),
+    reverseDuration: const Duration(milliseconds: 240),
   );
 
   bool _dragging = false;
@@ -119,22 +118,14 @@ final class _LiquidGlassTabBarState<T extends Object>
       _position.value = target;
       return;
     }
-    final simulation = SpringSimulation(
-      _spring,
-      _position.value,
-      target,
-      velocity,
+    _position.animateWith(
+      SpringSimulation(_spring, _position.value, target, velocity),
     );
-    _position.animateWith(simulation);
   }
 
   double _rubberBand(double value, double min, double max) {
-    if (value < min) {
-      return min - (min - value) * 0.28;
-    }
-    if (value > max) {
-      return max + (value - max) * 0.28;
-    }
+    if (value < min) return min - (min - value) * 0.28;
+    if (value > max) return max + (value - max) * 0.28;
     return value;
   }
 
@@ -305,20 +296,24 @@ final class _LiquidGlassTabBarState<T extends Object>
                         innerHorizontalPadding + pos * slotWidth;
                     final dropletHeight =
                         widget.barHeight - innerVerticalPadding * 2;
+                    final hoveredIndex = pos.round().clamp(0, count - 1);
+                    final hoveredItem = widget.items[hoveredIndex];
+                    final calloutCenterX = (dropletLeft + slotWidth * 0.5)
+                        .clamp(56.0, math.max(56.0, dockWidth - 56.0));
 
                     return Stack(
                       clipBehavior: Clip.none,
                       alignment: Alignment.center,
                       children: [
+                        // Outer native Apple UIGlassEffect (on iOS 26+) or
+                        // crystal-clear Impeller glass dock (no grey tint!).
                         LiquidGlassSurface(
                           capsule: true,
                           variant: LiquidGlassVariant.regular,
-                          blurSigma: 5.5,
-                          refractionStrength: 0.78,
+                          interactive: true,
+                          blurSigma: 6.0,
+                          refractionStrength: 0.72,
                           magnification: 0.02,
-                          tint: dark
-                              ? const Color(0x62161920)
-                              : const Color(0x52FFFFFF),
                           child: SizedBox(
                             width: dockWidth,
                             height: widget.barHeight,
@@ -371,6 +366,25 @@ final class _LiquidGlassTabBarState<T extends Object>
                             ),
                           ),
                         ),
+                        // Floating glass callout directly above the user's
+                        // thumb while dragging horizontally so they always
+                        // know which tab they are hovering over.
+                        if (_dragging)
+                          Positioned(
+                            left: calloutCenterX - 54,
+                            width: 108,
+                            bottom: widget.barHeight + 14,
+                            child: IgnorePointer(
+                              child: Center(
+                                child: _SlideCalloutPill(
+                                  icon: hoveredItem.selectedIcon,
+                                  label: hoveredItem.label,
+                                  primary: colors.primary,
+                                  dark: dark,
+                                ),
+                              ),
+                            ),
+                          ),
                       ],
                     );
                   },
@@ -455,13 +469,14 @@ final class _LiquidGlassTabBarState<T extends Object>
   }
 }
 
-/// Compact vertical floating Liquid Glass icon dock designed for iPhone Duo's
-/// right-edge status-strip layout (sits cleanly underneath the top-right
-/// clock/5G cluster, eliminating wasted right-edge whitespace in both Light
-/// and Dark themes).
+/// Vertical floating Liquid Glass dock designed for iPhone Duo's right-edge
+/// status-strip layout (sits cleanly underneath the top-right clock/5G
+/// cluster, eliminating wasted right-edge whitespace in both Light and Dark
+/// themes).
 ///
-/// Supports direct vertical thumb-drag scrubbing with fluid liquid stretch,
-/// magnifying glass lens lift, spring physics, and haptic ticks.
+/// Always displays crisp icon + short label on every slot, and pops a floating
+/// Liquid Glass callout pill to the left of the active slot while sliding so
+/// the user's thumb never hides which destination is highlighted.
 final class LiquidGlassVerticalTabBar<T extends Object> extends StatefulWidget {
   const LiquidGlassVerticalTabBar({
     super.key,
@@ -469,9 +484,9 @@ final class LiquidGlassVerticalTabBar<T extends Object> extends StatefulWidget {
     required this.selected,
     required this.atSelectedDestination,
     required this.onSelected,
-    this.dockWidth = 56.0,
-    this.slotHeight = 48.0,
-    this.iconSize = 23.0,
+    this.dockWidth = 64.0,
+    this.slotHeight = 52.0,
+    this.iconSize = 20.0,
   });
 
   final List<LiquidGlassTabItem<T>> items;
@@ -502,8 +517,8 @@ final class _LiquidGlassVerticalTabBarState<T extends Object>
   );
   late final AnimationController _lift = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 220),
-    reverseDuration: const Duration(milliseconds: 260),
+    duration: const Duration(milliseconds: 200),
+    reverseDuration: const Duration(milliseconds: 240),
   );
 
   bool _dragging = false;
@@ -676,8 +691,9 @@ final class _LiquidGlassVerticalTabBarState<T extends Object>
             : count * widget.slotHeight + innerPad * 2;
         final slotHeight = math.min(
           widget.slotHeight,
-          math.max(36.0, (availableHeight - innerPad * 2) / count),
+          math.max(40.0, (availableHeight - innerPad * 2) / count),
         );
+        final showInlineLabels = slotHeight >= 44.0;
         final dockHeight = slotHeight * count + innerPad * 2;
         final dropletWidth = widget.dockWidth - innerPad * 2;
 
@@ -696,7 +712,6 @@ final class _LiquidGlassVerticalTabBarState<T extends Object>
                   ? _smoothedDragVelocity.abs()
                   : _position.velocity.abs();
 
-              // Vertical velocity stretch & horizontal slight compression.
               final stretchY = reduceMotion
                   ? 1.0
                   : 1.0 +
@@ -711,6 +726,11 @@ final class _LiquidGlassVerticalTabBarState<T extends Object>
 
               final showDroplet = _hasSelection || _dragging;
               final dropletTop = innerPad + pos * slotHeight;
+              final hoveredIndex = pos.round().clamp(0, count - 1);
+              final hoveredItem = widget.items[hoveredIndex];
+              final calloutTop = (dropletTop + (slotHeight - 38) * 0.5)
+                  .clamp(0.0, math.max(0.0, dockHeight - 38))
+                  .toDouble();
 
               return Stack(
                 clipBehavior: Clip.none,
@@ -719,12 +739,10 @@ final class _LiquidGlassVerticalTabBarState<T extends Object>
                   LiquidGlassSurface(
                     capsule: true,
                     variant: LiquidGlassVariant.regular,
+                    interactive: true,
                     blurSigma: 6.0,
-                    refractionStrength: 0.78,
+                    refractionStrength: 0.72,
                     magnification: 0.02,
-                    tint: dark
-                        ? const Color(0x661A1D24)
-                        : const Color(0x52FFFFFF),
                     child: SizedBox(
                       width: widget.dockWidth,
                       height: dockHeight,
@@ -763,11 +781,13 @@ final class _LiquidGlassVerticalTabBarState<T extends Object>
                               width: widget.dockWidth,
                               height: slotHeight,
                               child: _buildVerticalItem(
+                                context: context,
                                 index: i,
                                 item: widget.items[i],
                                 dropletPosition: pos,
                                 lift: lift,
                                 showDroplet: showDroplet,
+                                showInlineLabel: showInlineLabels,
                                 dark: dark,
                                 colors: colors,
                               ),
@@ -776,6 +796,22 @@ final class _LiquidGlassVerticalTabBarState<T extends Object>
                       ),
                     ),
                   ),
+                  // Floating glass callout to the LEFT of the right-edge dock
+                  // while scrubbing vertically so the user's thumb never
+                  // conceals the active icon's name.
+                  if (_dragging)
+                    Positioned(
+                      right: widget.dockWidth + 12,
+                      top: calloutTop,
+                      child: IgnorePointer(
+                        child: _SlideCalloutPill(
+                          icon: hoveredItem.selectedIcon,
+                          label: hoveredItem.label,
+                          primary: colors.primary,
+                          dark: dark,
+                        ),
+                      ),
+                    ),
                 ],
               );
             },
@@ -786,11 +822,13 @@ final class _LiquidGlassVerticalTabBarState<T extends Object>
   }
 
   Widget _buildVerticalItem({
+    required BuildContext context,
     required int index,
     required LiquidGlassTabItem<T> item,
     required double dropletPosition,
     required double lift,
     required bool showDroplet,
+    required bool showInlineLabel,
     required bool dark,
     required ColorScheme colors,
   }) {
@@ -802,7 +840,7 @@ final class _LiquidGlassVerticalTabBarState<T extends Object>
         ? const Color(0xDEFFFFFF)
         : const Color(0xCC1A1D22);
     final iconColor = Color.lerp(inactiveColor, colors.primary, proximity)!;
-    final scale = 1.0 + proximity * (0.06 + lift * 0.10);
+    final scale = 1.0 + proximity * (0.04 + lift * 0.08);
 
     return Tooltip(
       message: item.label,
@@ -820,10 +858,34 @@ final class _LiquidGlassVerticalTabBarState<T extends Object>
             child: ExcludeSemantics(
               child: Transform.scale(
                 scale: scale,
-                child: Icon(
-                  proximity > 0.5 ? item.selectedIcon : item.icon,
-                  size: widget.iconSize,
-                  color: iconColor,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      proximity > 0.5 ? item.selectedIcon : item.icon,
+                      size: widget.iconSize,
+                      color: iconColor,
+                    ),
+                    if (showInlineLabel) ...[
+                      const SizedBox(height: 1),
+                      MediaQuery.withClampedTextScaling(
+                        maxScaleFactor: 1.2,
+                        child: Text(
+                          item.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 10,
+                            height: 1.15,
+                            fontWeight: proximity > 0.5
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            color: iconColor,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),
@@ -834,14 +896,53 @@ final class _LiquidGlassVerticalTabBarState<T extends Object>
   }
 }
 
+/// Floating Liquid Glass destination callout shown while finger-scrubbing so
+/// the user always knows which icon/destination they are hovering over.
+final class _SlideCalloutPill extends StatelessWidget {
+  const _SlideCalloutPill({
+    required this.icon,
+    required this.label,
+    required this.primary,
+    required this.dark,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color primary;
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context) {
+    return LiquidGlassSurface(
+      capsule: true,
+      variant: LiquidGlassVariant.prominent,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 17, color: primary),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: dark ? Colors.white : const Color(0xFF14161A),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// The active optical glass bubble inside [LiquidGlassTabBar] and
 /// [LiquidGlassVerticalTabBar].
 ///
-/// Styled for high visual clarity in both Light and Dark themes:
-/// - Dark mode: deep translucent smoked glass bubble with crisp rim & accent glow
-/// - Light mode: luminous bright crystal bubble with pure white specular rim
-/// - While dragged or gliding: switches to an ultra-clear magnifying glass lens
-///   (`blurSigma = 1.4`, high meniscus refraction + convex magnification).
+/// Uses `BlurStyle.outer` shadows exclusively so Light Mode stays pure luminous
+/// crystal white (never grey!). While dragged or gliding, activates the
+/// Impeller convex magnifying optical glass lens (`preferNativeGlass: false`).
 final class _LiquidDropletLens extends StatelessWidget {
   const _LiquidDropletLens({
     required this.lift,
@@ -861,11 +962,11 @@ final class _LiquidDropletLens extends StatelessWidget {
   Widget build(BuildContext context) {
     final activeOptical = dragging || lift > 0.08;
     final baseFill = dark
-        ? Color.lerp(const Color(0x780A0D12), const Color(0x28101620), lift)!
-        : Color.lerp(const Color(0xD4FFFFFF), const Color(0x36FFFFFF), lift)!;
+        ? Color.lerp(const Color(0x46FFFFFF), const Color(0x1CFFFFFF), lift)!
+        : Color.lerp(const Color(0xE8FFFFFF), const Color(0x48FFFFFF), lift)!;
     final borderColor = dark
-        ? Color.lerp(const Color(0x38FFFFFF), const Color(0xA8FFFFFF), lift)!
-        : Color.lerp(const Color(0xE8FFFFFF), const Color(0xFFFFFFFF), lift)!;
+        ? Color.lerp(const Color(0x44FFFFFF), const Color(0xAAFFFFFF), lift)!
+        : Color.lerp(const Color(0xF5FFFFFF), const Color(0xFFFFFFFF), lift)!;
 
     final innerPill = DecoratedBox(
       decoration: BoxDecoration(
@@ -875,23 +976,27 @@ final class _LiquidDropletLens extends StatelessWidget {
           end: Alignment.bottomRight,
           colors: dark
               ? [
-                  Color.lerp(baseFill, primary.withValues(alpha: 0.20), 0.22)!,
-                  baseFill,
+                  Color.lerp(baseFill, primary.withValues(alpha: 0.24), 0.22)!,
+                  const Color(0x20FFFFFF),
                 ]
               : [
-                  baseFill,
-                  Color.lerp(baseFill, primary.withValues(alpha: 0.12), 0.20)!,
+                  const Color(0xF2FFFFFF),
+                  Color.lerp(
+                    const Color(0xDCFFFFFF),
+                    primary.withValues(alpha: 0.08),
+                    0.25,
+                  )!,
                 ],
         ),
-        border: Border.all(color: borderColor, width: 0.9 + lift * 0.4),
+        border: Border.all(color: borderColor, width: 0.9 + lift * 0.35),
         boxShadow: [
           BoxShadow(
             color: tokens.shadowColor.withValues(
-              alpha: dark ? (0.34 + lift * 0.24) : (0.14 + lift * 0.14),
+              alpha: dark ? (0.34 + lift * 0.22) : (0.14 + lift * 0.12),
             ),
-            blurRadius: 10 + lift * 14,
-            spreadRadius: lift * 0.5,
-            offset: Offset(0, 2 + lift * 4),
+            blurRadius: 10 + lift * 12,
+            offset: Offset(0, 2 + lift * 3),
+            blurStyle: BlurStyle.outer,
           ),
         ],
       ),
@@ -903,15 +1008,17 @@ final class _LiquidDropletLens extends StatelessWidget {
     return LiquidGlassSurface(
       capsule: true,
       variant: LiquidGlassVariant.clear,
+      preferNativeGlass: false,
       blurSigma: 1.4,
-      refractionStrength: 0.96,
+      refractionStrength: 0.94,
       magnification: 0.09 + lift * 0.04,
-      tint: dark ? const Color(0x1E0D121A) : const Color(0x22FFFFFF),
+      tint: dark ? const Color(0x1EFFFFFF) : const Color(0x28FFFFFF),
       shadows: [
         BoxShadow(
-          color: tokens.shadowColor.withValues(alpha: dark ? 0.52 : 0.24),
-          blurRadius: 16 + lift * 10,
-          offset: Offset(0, 4 + lift * 4),
+          color: tokens.shadowColor.withValues(alpha: dark ? 0.46 : 0.18),
+          blurRadius: 14 + lift * 8,
+          offset: Offset(0, 3 + lift * 3),
+          blurStyle: BlurStyle.outer,
         ),
       ],
       child: const SizedBox.expand(),

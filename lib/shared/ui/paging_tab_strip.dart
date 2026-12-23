@@ -321,19 +321,11 @@ final class _PagingTabStripState<T extends Object>
         ),
       );
       if (!glass) return strip;
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          color: dark ? const Color(0x4D1E222B) : const Color(0x140E1726),
-          borderRadius: const BorderRadius.all(Radius.circular(999)),
-          border: Border.all(
-            color: dark ? const Color(0x28FFFFFF) : const Color(0x99FFFFFF),
-            width: 0.8,
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
-          child: strip,
-        ),
+      return LiquidGlassSurface(
+        capsule: true,
+        variant: LiquidGlassVariant.regular,
+        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+        child: strip,
       );
     },
   );
@@ -465,17 +457,15 @@ final class _LiquidGlassTabPillPainter extends CustomPainter {
     final radius = Radius.circular(rect.height / 2);
     final rrect = RRect.fromRectAndRadius(rect, radius);
 
-    // Subtle lifted shadow underneath the sliding glass droplet.
+    // Outer-only soft shadow underneath the sliding glass droplet so it never
+    // tints translucent white surfaces grey.
     final shadowPaint = Paint()
       ..color = tokens.shadowColor.withValues(
         alpha: dark
             ? (0.36 + stretchPulse * 0.16)
-            : (0.12 + stretchPulse * 0.08),
+            : (0.14 + stretchPulse * 0.08),
       )
-      ..maskFilter = MaskFilter.blur(
-        BlurStyle.normal,
-        4.0 + stretchPulse * 3.0,
-      );
+      ..maskFilter = MaskFilter.blur(BlurStyle.outer, 4.0 + stretchPulse * 3.0);
     canvas.drawRRect(rrect.shift(Offset(0, 1.5 + stretchPulse)), shadowPaint);
 
     // High-contrast crisp floating pill matching Apple iOS 26/27 segmented

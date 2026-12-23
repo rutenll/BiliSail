@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/rendering.dart' show PlatformViewHitTestBehavior;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -29,15 +30,15 @@ final class BiliGlassTheme extends ThemeExtension<BiliGlassTheme> {
       brightness == Brightness.dark ? darkTokens : lightTokens;
 
   static const lightTokens = BiliGlassTheme(
-    regularTint: Color(0x2EFFFFFF),
-    clearTint: Color(0x14FFFFFF),
-    prominentTint: Color(0x70FFFFFF),
-    subtleTint: Color(0x22FFFFFF),
-    activeIndicatorTint: Color(0x38FFFFFF),
-    specularTop: Color(0xEEFFFFFF),
-    specularBottom: Color(0x78CBE0F5),
-    shadowColor: Color(0x2A0D1B2A),
-    highContrastSurfaceLight: Color(0xF5F8FBFF),
+    regularTint: Color(0x36FFFFFF),
+    clearTint: Color(0x18FFFFFF),
+    prominentTint: Color(0x7AFFFFFF),
+    subtleTint: Color(0x26FFFFFF),
+    activeIndicatorTint: Color(0xCCFFFFFF),
+    specularTop: Color(0xF5FFFFFF),
+    specularBottom: Color(0x90DCE9F8),
+    shadowColor: Color(0x180D1B2A),
+    highContrastSurfaceLight: Color(0xF8FFFFFF),
     highContrastSurfaceDark: Color(0xF21C2530),
   );
 
@@ -260,6 +261,7 @@ final class LiquidGlassSurface extends StatelessWidget {
     this.capsule = false,
     this.variant = LiquidGlassVariant.regular,
     this.useNativeOverVideo = false,
+    this.preferNativeGlass = true,
     this.interactive = false,
     this.tint,
     this.padding,
@@ -279,6 +281,12 @@ final class LiquidGlassSurface extends StatelessWidget {
   /// `UIVisualEffectView(effect: UIGlassEffect)` so it optically refracts
   /// native `CAMetalLayer` HDR video underneath.
   final bool useNativeOverVideo;
+
+  /// When true on iOS 26+, uses Apple's native `UIGlassEffect` PlatformView
+  /// for authentic system optical refraction, luminance adaptation, and zero
+  /// muddy cast on pure white backgrounds. Set to false for dynamically
+  /// stretching/magnifying droplets rendered by the Impeller shader.
+  final bool preferNativeGlass;
   final bool interactive;
   final Color? tint;
   final EdgeInsetsGeometry? padding;
@@ -338,17 +346,17 @@ final class LiquidGlassSurface extends StatelessWidget {
       );
     }
 
-    final nativeOverVideo =
-        useNativeOverVideo && (scope?.nativeBackingAvailable ?? false);
-    if (nativeOverVideo) {
+    final useNativeGlass =
+        (useNativeOverVideo || preferNativeGlass) &&
+        (scope?.nativeBackingAvailable ?? false);
+    if (useNativeGlass) {
       return _NativeGlassContainer(
         borderRadius: effectiveRadius,
         capsule: capsule,
         style: variant == LiquidGlassVariant.clear ? 'clear' : 'regular',
         interactive: interactive,
         dark: dark,
-        tint: effectiveTint,
-        shadows: boxShadows,
+        tint: tint,
         child: content,
       );
     }
@@ -407,34 +415,40 @@ final class LiquidGlassSurface extends StatelessWidget {
   };
 
   List<BoxShadow> _defaultShadows(BiliGlassTheme tokens) => switch (variant) {
+    // Always use BlurStyle.outer so shadows render ONLY outside the capsule
+    // silhouette and NEVER paint a grey backdrop behind BackdropFilter / UIGlassEffect.
     LiquidGlassVariant.regular => [
       BoxShadow(
         color: tokens.shadowColor,
-        blurRadius: 24,
-        spreadRadius: -2,
-        offset: const Offset(0, 10),
+        blurRadius: 18,
+        spreadRadius: 0,
+        offset: const Offset(0, 6),
+        blurStyle: BlurStyle.outer,
       ),
     ],
     LiquidGlassVariant.prominent => [
       BoxShadow(
         color: tokens.shadowColor,
-        blurRadius: 32,
-        spreadRadius: -2,
-        offset: const Offset(0, 14),
+        blurRadius: 24,
+        spreadRadius: 0,
+        offset: const Offset(0, 10),
+        blurStyle: BlurStyle.outer,
       ),
     ],
     LiquidGlassVariant.clear => [
       BoxShadow(
-        color: tokens.shadowColor.withValues(alpha: 0.22),
-        blurRadius: 16,
-        offset: const Offset(0, 6),
+        color: tokens.shadowColor.withValues(alpha: 0.20),
+        blurRadius: 12,
+        offset: const Offset(0, 4),
+        blurStyle: BlurStyle.outer,
       ),
     ],
     LiquidGlassVariant.subtle => [
       BoxShadow(
-        color: tokens.shadowColor.withValues(alpha: 0.14),
-        blurRadius: 12,
-        offset: const Offset(0, 4),
+        color: tokens.shadowColor.withValues(alpha: 0.12),
+        blurRadius: 10,
+        offset: const Offset(0, 3),
+        blurStyle: BlurStyle.outer,
       ),
     ],
   };
@@ -636,7 +650,6 @@ final class _NativeGlassContainer extends StatelessWidget {
     required this.interactive,
     required this.dark,
     required this.tint,
-    required this.shadows,
     required this.child,
   });
 
@@ -645,39 +658,42 @@ final class _NativeGlassContainer extends StatelessWidget {
   final String style;
   final bool interactive;
   final bool dark;
-  final Color tint;
-  final List<BoxShadow> shadows;
+  final Color? tint;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(borderRadius: borderRadius, boxShadow: shadows),
-      child: ClipRRect(
-        borderRadius: borderRadius,
-        child: Stack(
-          fit: StackFit.passthrough,
-          children: [
-            Positioned.fill(
-              child: IgnorePointer(
-                child: UiKitView(
-                  viewType: 'bilisail/liquid_glass_surface',
-                  creationParams: <String, Object>{
-                    'style': style,
-                    'capsule': capsule,
-                    'cornerRadius': borderRadius.topLeft.x,
-                    'interactive': interactive,
-                    'dark': dark,
-                    'tint': tint.toARGB32(),
-                  },
-                  creationParamsCodec: const StandardMessageCodec(),
-                ),
+    final radius = borderRadius.topLeft.x;
+    final params = <String, Object>{
+      'style': style,
+      'capsule': capsule,
+      'cornerRadius': radius,
+      'interactive': interactive,
+      'dark': dark,
+      if (tint case final c?) 'tint': c.toARGB32(),
+    };
+    return Stack(
+      fit: StackFit.passthrough,
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: UiKitView(
+              key: ValueKey(
+                'native-glass-$style-$capsule-$radius-$interactive-$dark-${tint?.toARGB32()}',
               ),
+              viewType: 'bilisail/liquid_glass_surface',
+              hitTestBehavior: PlatformViewHitTestBehavior.transparent,
+              creationParams: params,
+              creationParamsCodec: const StandardMessageCodec(),
             ),
-            Material(type: MaterialType.transparency, child: child),
-          ],
+          ),
         ),
-      ),
+        ClipRRect(
+          borderRadius: borderRadius,
+          child: Material(type: MaterialType.transparency, child: child),
+        ),
+      ],
     );
   }
 }

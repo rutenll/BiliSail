@@ -3,10 +3,13 @@ import UIKit
 
 /// Native iOS 26+ `UIGlassEffect` platform view backing layer.
 ///
-/// Used above native `CAMetalLayer` video surfaces (`bilisail/hdr_video`), where
-/// Flutter's `BackdropFilter` cannot sample pixels from the underlying Metal
-/// swapchain. Falls back to `UIBlurEffect` on iOS 15–25 and honors the system
-/// Reduce Transparency accessibility setting.
+/// Renders authentic Apple Liquid Glass (`UIVisualEffectView` with
+/// `UIGlassEffect`) across floating navigation chrome, top segmented capsules,
+/// action orbs, and HDR `CAMetalLayer` video overlays. Explicitly pins
+/// `overrideUserInterfaceStyle` to match the app's Light/Dark theme so glass on
+/// white pages stays crystal-clear luminous white instead of inheriting dark
+/// system contrast. Falls back to `UIBlurEffect` on iOS 15–25 and honors the
+/// system Reduce Transparency accessibility setting.
 final class LiquidGlassPlatformViewFactory: NSObject, FlutterPlatformViewFactory {
   static let viewType = "bilisail/liquid_glass_surface"
 
@@ -43,11 +46,11 @@ private final class LiquidGlassPlatformView: NSObject, FlutterPlatformView {
   private var accessibilityObserver: NSObjectProtocol?
 
   init(frame: CGRect, arguments: [String: Any]) {
-    self.styleName = arguments["style"] as? String ?? "clear"
+    self.styleName = arguments["style"] as? String ?? "regular"
     self.capsule = arguments["capsule"] as? Bool ?? false
     self.cornerRadius = CGFloat((arguments["cornerRadius"] as? NSNumber)?.doubleValue ?? 16.0)
     self.interactive = arguments["interactive"] as? Bool ?? false
-    self.dark = arguments["dark"] as? Bool ?? true
+    self.dark = arguments["dark"] as? Bool ?? false
     if let tintArgb = (arguments["tint"] as? NSNumber)?.uint32Value {
       let a = CGFloat((tintArgb >> 24) & 0xff) / 255.0
       let r = CGFloat((tintArgb >> 16) & 0xff) / 255.0
@@ -62,16 +65,21 @@ private final class LiquidGlassPlatformView: NSObject, FlutterPlatformView {
     self.effectView = UIVisualEffectView(effect: nil)
     super.init()
 
+    let interfaceStyle: UIUserInterfaceStyle = dark ? .dark : .light
+    container.overrideUserInterfaceStyle = interfaceStyle
     container.isOpaque = false
     container.backgroundColor = .clear
+    container.clipsToBounds = false
     // Backing-only view: never intercept Flutter gestures layered above it.
     container.isUserInteractionEnabled = false
     container.onLayout = { [weak self] in
       self?.refreshFallbackCornerRadius()
     }
 
+    effectView.overrideUserInterfaceStyle = interfaceStyle
     effectView.frame = container.bounds
     effectView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    effectView.clipsToBounds = false
     effectView.isUserInteractionEnabled = false
     // Keep alpha at 1.0 so iOS 26+ UIGlassEffect refraction math stays intact.
     effectView.alpha = 1.0
@@ -102,23 +110,25 @@ private final class LiquidGlassPlatformView: NSObject, FlutterPlatformView {
     if UIAccessibility.isReduceTransparencyEnabled {
       effectView.effect = nil
       effectView.backgroundColor = dark
-        ? UIColor(white: 0.12, alpha: 0.88)
-        : UIColor(white: 0.96, alpha: 0.92)
+        ? UIColor(white: 0.14, alpha: 0.92)
+        : UIColor(white: 0.98, alpha: 0.96)
       applyFallbackCorners()
       return
     }
 
     effectView.backgroundColor = .clear
     if #available(iOS 26.0, *) {
-      let glass = UIGlassEffect(style: styleName == "regular" ? .regular : .clear)
+      let glass = UIGlassEffect(style: styleName == "clear" ? .clear : .regular)
       glass.isInteractive = interactive
+      // Leave tintColor nil by default so Apple's native Liquid Glass stays
+      // crystal-clear and luminous (never muddy grey on white pages).
       if let tintColor {
         var r: CGFloat = 0
         var g: CGFloat = 0
         var b: CGFloat = 0
         var a: CGFloat = 0
         if tintColor.getRed(&r, green: &g, blue: &b, alpha: &a), a > 0.01 {
-          glass.tintColor = UIColor(red: r, green: g, blue: b, alpha: min(a, 0.16))
+          glass.tintColor = UIColor(red: r, green: g, blue: b, alpha: min(a, 0.18))
         }
       }
       effectView.effect = glass
@@ -146,7 +156,7 @@ private final class LiquidGlassPlatformView: NSObject, FlutterPlatformView {
     effectView.layer.borderColor = (
       dark
         ? UIColor.white.withAlphaComponent(0.20)
-        : UIColor.white.withAlphaComponent(0.55)
+        : UIColor.white.withAlphaComponent(0.75)
     ).cgColor
   }
 

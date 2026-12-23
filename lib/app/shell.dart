@@ -1439,6 +1439,7 @@ final class _BiliAppShellState extends State<BiliAppShell>
                           child: rightStatusStrip
                               ? Stack(
                                   fit: StackFit.expand,
+                                  clipBehavior: Clip.none,
                                   children: [
                                     Padding(
                                       padding: EdgeInsets.only(
