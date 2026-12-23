@@ -1,5 +1,6 @@
 import '../core/presentation/motion_preferences.dart';
 
+import 'dart:math' as math;
 import 'dart:ui' show ViewFocusEvent, ViewFocusState;
 
 import 'package:bili_player/bili_player.dart' show PlaybackPhase;
@@ -329,6 +330,16 @@ final class _BiliAppShellState extends State<BiliAppShell>
   ];
 
   bool get _liquidGlass => !_television && LiquidGlassScope.isEnabled(context);
+
+  /// True on iPhone Duo / side-status-strip layouts where iOS 27 places the
+  /// vertical clock/5G status cluster along the right edge (`padding.right >= 44`).
+  /// Places the floating vertical Liquid Glass dock inside that right strip so
+  /// no left rail steals width and zero right-edge whitespace is wasted.
+  bool _usesRightStatusStrip(BuildContext context) {
+    if (_television || !_liquidGlass) return false;
+    final padding = MediaQuery.paddingOf(context);
+    return padding.right >= 44 && padding.left < 32;
+  }
 
   bool _usesBottomNavigation(double width) {
     if (_television) return false;
@@ -1201,319 +1212,387 @@ final class _BiliAppShellState extends State<BiliAppShell>
       openPanel: _openTelevisionPanel,
       miniPlayer: _miniPlayer,
       child: Builder(
-        builder: (context) => Scaffold(
-          backgroundColor:
-              (_android || _compactChannels) && !_wideSidebar(_navigationWidth)
-              ? Theme.of(context).colorScheme.surface
-              : null,
-          floatingActionButton:
-              _usesBottomNavigation(_navigationWidth) &&
-                  _dualTabs &&
-                  !_desktopDual &&
-                  !tab.isPlayback &&
-                  !tab.hasOwnNavigation &&
-                  _workspace.playbackId != null &&
-                  !(_gestureDestination?.id == tab.id &&
-                      (_gestureSource?.isPlayback ?? false) &&
-                      !_workspace.hasPlaybackHistory)
-              ? (_liquidGlass
-                    ? LiquidGlassInteractivePill(
-                        tooltip: '返回播放',
-                        onTap: () => _selectTab(_workspace.playbackId!),
-                        variant: LiquidGlassVariant.prominent,
-                        padding: const EdgeInsets.all(11),
-                        child: Icon(
-                          Icons.play_arrow_rounded,
-                          color: Theme.of(context).colorScheme.primary,
-                          size: 22,
-                        ),
+        builder: (context) {
+          final rightStrip = _usesRightStatusStrip(context);
+          final glass = _liquidGlass;
+          return Scaffold(
+            backgroundColor:
+                ((_android || _compactChannels || glass) &&
+                        !_wideSidebar(_navigationWidth)) ||
+                    rightStrip
+                ? Theme.of(context).colorScheme.surface
+                : null,
+            floatingActionButton:
+                (_usesBottomNavigation(_navigationWidth) || rightStrip) &&
+                    _dualTabs &&
+                    !_desktopDual &&
+                    !tab.isPlayback &&
+                    !tab.hasOwnNavigation &&
+                    _workspace.playbackId != null &&
+                    !(_gestureDestination?.id == tab.id &&
+                        (_gestureSource?.isPlayback ?? false) &&
+                        !_workspace.hasPlaybackHistory)
+                ? (glass
+                      ? LiquidGlassInteractivePill(
+                          tooltip: '返回播放',
+                          onTap: () => _selectTab(_workspace.playbackId!),
+                          variant: LiquidGlassVariant.prominent,
+                          padding: const EdgeInsets.all(11),
+                          child: Icon(
+                            Icons.play_arrow_rounded,
+                            color: Theme.of(context).colorScheme.primary,
+                            size: 22,
+                          ),
+                        )
+                      : FloatingActionButton.small(
+                          tooltip: '返回播放',
+                          onPressed: () => _selectTab(_workspace.playbackId!),
+                          child: const Icon(Icons.play_arrow_rounded),
+                        ))
+                : null,
+            body: LayoutBuilder(
+              builder: (context, constraints) {
+                final systemPadding = MediaQuery.paddingOf(context);
+                final availableWidth = constraints
+                    .deflate(systemPadding)
+                    .maxWidth;
+                final compact = _usesBottomNavigation(availableWidth);
+                final tv = TelevisionWorkspace.of(context);
+                final immersive = tv.immersive;
+                final rightStatusStrip = rightStrip && !immersive;
+                final showRightStatusDock =
+                    rightStatusStrip &&
+                    !tab.isPlayback &&
+                    !tab.isProfile &&
+                    !tab.hasOwnNavigation &&
+                    !(_pageBack[tab.id]?.hidesBottomNavigation ?? false);
+                final rightStripWidth = rightStatusStrip
+                    ? math.max(systemPadding.right, 76.0)
+                    : 0.0;
+                // Playback tabs use the tab strip for navigation and titles.
+                // Keep the user's sidebar preference for the browsing tabs.
+                final sidebarLayout =
+                    !compact &&
+                    !immersive &&
+                    !rightStatusStrip &&
+                    !(_multipleTabs && tab.isPlayback);
+                // TV already reserves the configured overscan margin around the
+                // workspace. Keep the browse header level with the rail logo.
+                final tvBrowse =
+                    _television &&
+                    (tab.isBrowse || tab.location.path == '/search');
+                final bottomNavigation =
+                    compact &&
+                    !rightStatusStrip &&
+                    !tab.isPlayback &&
+                    !tab.isProfile &&
+                    !tab.hasOwnNavigation &&
+                    !(_pageBack[tab.id]?.hidesBottomNavigation ?? false);
+                final extended = _television
+                    ? availableWidth >= 900
+                    : switch (widget.sidebarStyle) {
+                        SidebarStyle.automatic =>
+                          availableWidth >= widget.sidebarExpandedWidth,
+                        SidebarStyle.expanded => true,
+                        SidebarStyle.compact => false,
+                      };
+                final playback = _workspace.latestPlayback;
+                final macCaption = MacOSMainCaption.of(context);
+                final nativeCaption = macCaption?.buttons;
+                final integrated =
+                    _wideSidebar(availableWidth) && !rightStatusStrip;
+                final details = integrated && tab.hasOwnNavigation
+                    ? _detailToolbars.putIfAbsent(
+                        tab.id,
+                        PageToolbarController.new,
                       )
-                    : FloatingActionButton.small(
-                        tooltip: '返回播放',
-                        onPressed: () => _selectTab(_workspace.playbackId!),
-                        child: const Icon(Icons.play_arrow_rounded),
-                      ))
-              : null,
-          body: LayoutBuilder(
-            builder: (context, constraints) {
-              final availableWidth = constraints
-                  .deflate(MediaQuery.paddingOf(context))
-                  .maxWidth;
-              final compact = _usesBottomNavigation(availableWidth);
-              final tv = TelevisionWorkspace.of(context);
-              final immersive = tv.immersive;
-              // Playback tabs use the tab strip for navigation and titles.
-              // Keep the user's sidebar preference for the browsing tabs.
-              final sidebarLayout =
-                  !compact && !immersive && !(_multipleTabs && tab.isPlayback);
-              // TV already reserves the configured overscan margin around the
-              // workspace. Keep the browse header level with the rail logo.
-              final tvBrowse =
-                  _television &&
-                  (tab.isBrowse || tab.location.path == '/search');
-              final bottomNavigation =
-                  compact &&
-                  !tab.isPlayback &&
-                  !tab.isProfile &&
-                  !tab.hasOwnNavigation &&
-                  !(_pageBack[tab.id]?.hidesBottomNavigation ?? false);
-              final extended = _television
-                  ? availableWidth >= 900
-                  : switch (widget.sidebarStyle) {
-                      SidebarStyle.automatic =>
-                        availableWidth >= widget.sidebarExpandedWidth,
-                      SidebarStyle.expanded => true,
-                      SidebarStyle.compact => false,
+                    : null;
+                final headerBack =
+                    integrated &&
+                    switch (tab) {
+                      _ when tab.isSettings =>
+                        _pageBack[tab.id]?.canGoBack ?? false,
+                      _ when tab.hasOwnNavigation || tab.isProfile => true,
+                      _ => _frameShowsBack(context),
                     };
-              final playback = _workspace.latestPlayback;
-              final macCaption = MacOSMainCaption.of(context);
-              final nativeCaption = macCaption?.buttons;
-              final integrated = _wideSidebar(availableWidth);
-              final details = integrated && tab.hasOwnNavigation
-                  ? _detailToolbars.putIfAbsent(
-                      tab.id,
-                      PageToolbarController.new,
-                    )
-                  : null;
-              final headerBack =
-                  integrated &&
-                  switch (tab) {
-                    _ when tab.isSettings =>
-                      _pageBack[tab.id]?.canGoBack ?? false,
-                    _ when tab.hasOwnNavigation || tab.isProfile => true,
-                    _ => _frameShowsBack(context),
-                  };
-              final mobileLandscape =
-                  _mobile &&
-                  MediaQuery.orientationOf(context) == Orientation.landscape;
-              final showSidebarToggle =
-                  !integrated &&
-                  !_television &&
-                  sidebarLayout &&
-                  (!mobileLandscape || _sidebarCollapsed);
-              final showPlaybackReturn =
-                  !integrated &&
-                  sidebarLayout &&
-                  !tab.isPlayback &&
-                  (!mobileLandscape || playback != null);
-              final tools = [
-                if (showSidebarToggle) _sidebarToggle(),
-                if (showPlaybackReturn)
-                  _returnToPlaybackButton(enabled: playback != null),
-              ];
-              final navigationTools = tools.isEmpty
-                  ? null
-                  : Row(mainAxisSize: MainAxisSize.min, children: tools);
-              final colors = Theme.of(context).colorScheme;
-              final header = [
-                if (_multipleTabs)
-                  _tabStrip(
-                    context,
-                    navigationTools: navigationTools,
-                    nativeCaption: nativeCaption,
-                  ),
-                if (sidebarLayout && integrated)
-                  _integratedHeader(
-                    context,
-                    tab,
-                    width: availableWidth,
-                    nativeCaption: nativeCaption,
-                    hasPlayback: playback != null,
-                    headerBack: headerBack,
-                    details: details,
-                  )
-                else if (_dualTabs || _singlePage) ...[
-                  if (!_android && widget.windowControlsBuilder != null)
-                    _dualWindowCaption(
+                final mobileLandscape =
+                    _mobile &&
+                    MediaQuery.orientationOf(context) == Orientation.landscape;
+                final showSidebarToggle =
+                    !integrated &&
+                    !_television &&
+                    sidebarLayout &&
+                    (!mobileLandscape || _sidebarCollapsed);
+                final showPlaybackReturn =
+                    !integrated &&
+                    sidebarLayout &&
+                    !tab.isPlayback &&
+                    (!mobileLandscape || playback != null);
+                final tools = [
+                  if (showSidebarToggle) _sidebarToggle(),
+                  if (showPlaybackReturn)
+                    _returnToPlaybackButton(enabled: playback != null),
+                ];
+                final navigationTools = tools.isEmpty
+                    ? null
+                    : Row(mainAxisSize: MainAxisSize.min, children: tools);
+                final colors = Theme.of(context).colorScheme;
+                final header = [
+                  if (_multipleTabs)
+                    _tabStrip(
                       context,
                       navigationTools: navigationTools,
+                      nativeCaption: nativeCaption,
+                    ),
+                  if (sidebarLayout && integrated)
+                    _integratedHeader(
+                      context,
+                      tab,
+                      width: availableWidth,
+                      nativeCaption: nativeCaption,
+                      hasPlayback: playback != null,
+                      headerBack: headerBack,
+                      details: details,
                     )
-                  else if (!_android && !_desktopDual && tab.isPlayback)
-                    Padding(
-                      padding: EdgeInsets.only(left: nativeCaption?.width ?? 0),
-                      child: _playbackHeader(
+                  else if (_dualTabs || _singlePage) ...[
+                    if (!_android && widget.windowControlsBuilder != null)
+                      _dualWindowCaption(
                         context,
                         navigationTools: navigationTools,
-                      ),
-                    )
-                  else if (navigationTools != null)
-                    SizedBox(
-                      key: const ValueKey('workspace-sidebar-toolbar'),
-                      height: desktopCaptionHeight,
-                      child: Row(
-                        children: [
-                          if (nativeCaption != null)
-                            SizedBox(width: nativeCaption.width),
-                          navigationTools,
-                          if (nativeCaption != null)
-                            Expanded(child: _dragArea(context)),
-                        ],
-                      ),
-                    )
-                  else if (nativeCaption != null && !nativeCaption.isEmpty)
-                    SizedBox(
-                      height: nativeCaption.height,
-                      child: _dragArea(context),
-                    ),
-                ],
-              ];
-              final glass = _liquidGlass;
-              final systemBottomInset = MediaQuery.paddingOf(context).bottom;
-              final effectiveNavigationHeight = glass
-                  ? _liquidGlassBottomNavigationHeight +
-                        (systemBottomInset > 0 ? systemBottomInset * 0.45 : 0.0)
-                  : _bottomNavigationHeight;
-              return BottomNavigationScrollRegion(
-                destination: (tab.id, tab.location),
-                navigation: bottomNavigation
-                    ? _bottomNavigation(context)
-                    : null,
-                navigationHeight: effectiveNavigationHeight,
-                overlayNavigation: glass,
-                // Scaffold removes the keyboard insets from its body's MediaQuery.
-                keyboardOpen: View.of(context).viewInsets.bottom > 0,
-                manualToggle: tab.isFeatured,
-                featuredSidebarNavigation:
-                    sidebarLayout && (tab.isFeatured || tab.isStory)
-                    ? (
-                        placement: FeaturedNavigationPlacement.sidebar,
-                        visible: !_sidebarCollapsed,
-                        onToggle: _toggleSidebar,
                       )
-                    : null,
-                // Paint behind the top inset while keeping the workspace inside it.
-                // In Liquid Glass bottom-bar mode, let scrolling content flow
-                // full-bleed behind the floating glass dock and Home Indicator.
-                frameBuilder: (_, body, featuredBottomCollapsed) =>
-                    MobilePlaybackStatusBar(
-                      enabled: tab.isPlayback || featuredBottomCollapsed,
-                      compactDisplayOnly: !featuredBottomCollapsed,
-                      builder: (_) => SafeArea(
-                        minimum: immersive
-                            ? EdgeInsets.zero
-                            : macCaption == null
-                            ? TelevisionScope.safeInsets(context)
-                            : EdgeInsets.only(top: macCaption.topInset),
-                        left: !immersive,
-                        right: !immersive,
-                        top: !immersive,
-                        bottom: !immersive && !(glass && bottomNavigation),
-                        child: Column(
+                    else if (!_android && !_desktopDual && tab.isPlayback)
+                      Padding(
+                        padding: EdgeInsets.only(
+                          left: nativeCaption?.width ?? 0,
+                        ),
+                        child: _playbackHeader(
+                          context,
+                          navigationTools: navigationTools,
+                        ),
+                      )
+                    else if (navigationTools != null)
+                      SizedBox(
+                        key: const ValueKey('workspace-sidebar-toolbar'),
+                        height: desktopCaptionHeight,
+                        child: Row(
                           children: [
-                            if (!_television) ...header,
-                            Expanded(child: body),
-                            if (_television && !immersive) tv.prompt(),
+                            if (nativeCaption != null)
+                              SizedBox(width: nativeCaption.width),
+                            navigationTools,
+                            if (nativeCaption != null)
+                              Expanded(child: _dragArea(context)),
                           ],
                         ),
+                      )
+                    else if (nativeCaption != null && !nativeCaption.isEmpty)
+                      SizedBox(
+                        height: nativeCaption.height,
+                        child: _dragArea(context),
                       ),
-                    ),
-                child: Row(
-                  key: const ValueKey('workspace-body'),
-                  children: [
-                    _sidebarRegion(
-                      context,
-                      enabled: sidebarLayout,
-                      extended: extended,
-                    ),
-                    Expanded(
-                      // Switching to playback hides the browsing frame without
-                      // changing the animation targets for the sidebar or gap.
-                      child: TweenAnimationBuilder<double>(
-                        tween: Tween(end: _sidebarCollapsed ? 16 : 0),
-                        duration:
-                            !sidebarLayout ||
-                                _television ||
-                                shouldReduceMotion(context)
-                            ? Duration.zero
-                            : const Duration(milliseconds: 240),
-                        curve: Curves.easeInOutCubic,
-                        builder: (_, gap, child) => Padding(
-                          padding: sidebarLayout
-                              ? EdgeInsets.fromLTRB(
-                                  gap,
-                                  tvBrowse || integrated ? 0 : 12,
-                                  16,
-                                  tvBrowse ? 0 : 16,
+                  ],
+                ];
+                final systemBottomInset = systemPadding.bottom;
+                final effectiveNavigationHeight = glass
+                    ? _liquidGlassBottomNavigationHeight +
+                          (systemBottomInset > 0
+                              ? systemBottomInset * 0.45
+                              : 0.0)
+                    : _bottomNavigationHeight;
+                return BottomNavigationScrollRegion(
+                  destination: (tab.id, tab.location),
+                  navigation: bottomNavigation
+                      ? _bottomNavigation(context)
+                      : null,
+                  navigationHeight: effectiveNavigationHeight,
+                  overlayNavigation: glass,
+                  // Scaffold removes the keyboard insets from its body's MediaQuery.
+                  keyboardOpen: View.of(context).viewInsets.bottom > 0,
+                  manualToggle: tab.isFeatured,
+                  featuredSidebarNavigation:
+                      sidebarLayout && (tab.isFeatured || tab.isStory)
+                      ? (
+                          placement: FeaturedNavigationPlacement.sidebar,
+                          visible: !_sidebarCollapsed,
+                          onToggle: _toggleSidebar,
+                        )
+                      : null,
+                  // Paint behind the top inset while keeping the workspace inside it.
+                  // In Liquid Glass bottom-bar / right-status-strip mode, let
+                  // scrolling content flow full-bleed behind floating docks.
+                  frameBuilder: (_, body, featuredBottomCollapsed) =>
+                      MobilePlaybackStatusBar(
+                        enabled: tab.isPlayback || featuredBottomCollapsed,
+                        compactDisplayOnly: !featuredBottomCollapsed,
+                        builder: (_) => SafeArea(
+                          minimum: immersive
+                              ? EdgeInsets.zero
+                              : macCaption == null
+                              ? TelevisionScope.safeInsets(context)
+                              : EdgeInsets.only(top: macCaption.topInset),
+                          left: !immersive,
+                          right: !immersive && !rightStatusStrip,
+                          top: !immersive,
+                          bottom:
+                              !immersive &&
+                              !(glass &&
+                                  (bottomNavigation || rightStatusStrip)),
+                          child: rightStatusStrip
+                              ? Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    Padding(
+                                      padding: EdgeInsets.only(
+                                        right: rightStripWidth,
+                                      ),
+                                      child: Column(
+                                        children: [
+                                          if (!_television) ...header,
+                                          Expanded(child: body),
+                                          if (_television && !immersive)
+                                            tv.prompt(),
+                                        ],
+                                      ),
+                                    ),
+                                    if (showRightStatusDock)
+                                      Positioned(
+                                        right: 0,
+                                        width: rightStripWidth,
+                                        top: math.max(
+                                          148.0,
+                                          systemPadding.top + 128.0,
+                                        ),
+                                        bottom: math.max(
+                                          18.0,
+                                          systemPadding.bottom + 14.0,
+                                        ),
+                                        child: Align(
+                                          alignment: Alignment.bottomCenter,
+                                          child: _rightStatusDock(context),
+                                        ),
+                                      ),
+                                  ],
                                 )
-                              : EdgeInsets.zero,
-                          child: child,
+                              : Column(
+                                  children: [
+                                    if (!_television) ...header,
+                                    Expanded(child: body),
+                                    if (_television && !immersive) tv.prompt(),
+                                  ],
+                                ),
                         ),
-                        child: ClipRRect(
-                          key: const ValueKey('workspace-content-clip'),
-                          borderRadius: !sidebarLayout
-                              ? BorderRadius.zero
-                              : BorderRadius.circular(18),
-                          child: ColoredBox(
-                            color: colors.surface,
-                            // Switching a retained root restores dense image
-                            // lists. Keep that content stationary while the
-                            // bottom bar animates its selected destination.
-                            child: RepaintBoundary(
-                              key: const ValueKey('workspace-primary-content'),
-                              child: ScrollHeaderRegion(
-                                enabled: compact,
-                                child: ScrollHeaderLayout(
+                      ),
+                  child: Row(
+                    key: const ValueKey('workspace-body'),
+                    children: [
+                      _sidebarRegion(
+                        context,
+                        enabled: sidebarLayout,
+                        extended: extended,
+                      ),
+                      Expanded(
+                        // Switching to playback hides the browsing frame without
+                        // changing the animation targets for the sidebar or gap.
+                        child: TweenAnimationBuilder<double>(
+                          tween: Tween(end: _sidebarCollapsed ? 16 : 0),
+                          duration:
+                              !sidebarLayout ||
+                                  _television ||
+                                  shouldReduceMotion(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 240),
+                          curve: Curves.easeInOutCubic,
+                          builder: (_, gap, child) => Padding(
+                            padding: sidebarLayout
+                                ? EdgeInsets.fromLTRB(
+                                    gap,
+                                    tvBrowse || integrated ? 0 : 12,
+                                    16,
+                                    tvBrowse ? 0 : 16,
+                                  )
+                                : EdgeInsets.zero,
+                            child: child,
+                          ),
+                          child: ClipRRect(
+                            key: const ValueKey('workspace-content-clip'),
+                            borderRadius: !sidebarLayout
+                                ? BorderRadius.zero
+                                : BorderRadius.circular(18),
+                            child: ColoredBox(
+                              color: colors.surface,
+                              // Switching a retained root restores dense image
+                              // lists. Keep that content stationary while the
+                              // bottom bar animates its selected destination.
+                              child: RepaintBoundary(
+                                key: const ValueKey(
+                                  'workspace-primary-content',
+                                ),
+                                child: ScrollHeaderRegion(
                                   enabled: compact,
-                                  header:
-                                      compact &&
-                                          tab.location.path != '/search' &&
-                                          !tab.isPlayback &&
-                                          !tab.isProfile &&
-                                          !tab.hasOwnNavigation &&
-                                          !tab.isMessages &&
-                                          sectionForLocation(
-                                                tab.location,
-                                                compact: _compactChannels,
-                                              ) ==
-                                              WorkspaceSection.home
-                                      ? _tools(context)
-                                      : const SizedBox.shrink(),
-                                  child: WorkspacePageHeader._withHeader(
-                                    !integrated &&
+                                  child: ScrollHeaderLayout(
+                                    enabled: compact,
+                                    header:
+                                        compact &&
                                             tab.location.path != '/search' &&
                                             !tab.isPlayback &&
                                             !tab.isProfile &&
                                             !tab.hasOwnNavigation &&
                                             !tab.isMessages &&
-                                            !tab.isFeatured
-                                        ? LayoutBuilder(
-                                            builder: (context, bounds) =>
-                                                _navigationHeader(
-                                                  context,
-                                                  bounds,
-                                                  _television
-                                                      ? tv.channels(
-                                                          _channelBar(
-                                                                context,
-                                                                compact: false,
-                                                              ) ??
-                                                              const SizedBox.shrink(),
-                                                        )
-                                                      : _channelBar(
-                                                          context,
-                                                          compact: compact,
-                                                        ),
-                                                  showTools: compact
-                                                      ? false
-                                                      : null,
-                                                  compact: compact,
-                                                ),
-                                          )
+                                            sectionForLocation(
+                                                  tab.location,
+                                                  compact: _compactChannels,
+                                                ) ==
+                                                WorkspaceSection.home
+                                        ? _tools(context)
                                         : const SizedBox.shrink(),
-                                    PageToolbarLeading(
-                                      integrated: integrated,
-                                      centerTabs: integrated && _centerWideTabs,
-                                      hasHeaderBack: headerBack,
-                                      details: details,
-                                      leading:
-                                          !integrated &&
-                                              tab.isMessages &&
-                                              _frameShowsBack(context) &&
-                                              widget.windowControlsBuilder ==
-                                                  null
-                                          ? _backButton()
-                                          : null,
-                                      child: tv.content(pages),
+                                    child: WorkspacePageHeader._withHeader(
+                                      !integrated &&
+                                              tab.location.path != '/search' &&
+                                              !tab.isPlayback &&
+                                              !tab.isProfile &&
+                                              !tab.hasOwnNavigation &&
+                                              !tab.isMessages &&
+                                              !tab.isFeatured
+                                          ? LayoutBuilder(
+                                              builder: (context, bounds) =>
+                                                  _navigationHeader(
+                                                    context,
+                                                    bounds,
+                                                    _television
+                                                        ? tv.channels(
+                                                            _channelBar(
+                                                                  context,
+                                                                  compact:
+                                                                      false,
+                                                                ) ??
+                                                                const SizedBox.shrink(),
+                                                          )
+                                                        : _channelBar(
+                                                            context,
+                                                            compact: compact,
+                                                          ),
+                                                    showTools: compact
+                                                        ? false
+                                                        : null,
+                                                    compact: compact,
+                                                  ),
+                                            )
+                                          : const SizedBox.shrink(),
+                                      PageToolbarLeading(
+                                        integrated: integrated,
+                                        centerTabs:
+                                            integrated && _centerWideTabs,
+                                        hasHeaderBack: headerBack,
+                                        details: details,
+                                        leading:
+                                            !integrated &&
+                                                tab.isMessages &&
+                                                _frameShowsBack(context) &&
+                                                widget.windowControlsBuilder ==
+                                                    null
+                                            ? _backButton()
+                                            : null,
+                                        child: tv.content(pages),
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -1522,14 +1601,14 @@ final class _BiliAppShellState extends State<BiliAppShell>
                           ),
                         ),
                       ),
-                    ),
-                    if (_television && !immersive) tv.tools(),
-                  ],
-                ),
-              );
-            },
-          ),
-        ),
+                      if (_television && !immersive) tv.tools(),
+                    ],
+                  ),
+                );
+              },
+            ),
+          );
+        },
       ),
     ),
   );
@@ -2645,6 +2724,41 @@ final class _BiliAppShellState extends State<BiliAppShell>
             label: item.label,
           ),
       ],
+    );
+  }
+
+  Widget _rightStatusDock(BuildContext context) {
+    final tab = _frameTab(context);
+    final sections = [
+      WorkspaceSection.home,
+      if (widget.showFeaturedNavigation) WorkspaceSection.featured,
+      WorkspaceSection.dynamic,
+      WorkspaceSection.live,
+      WorkspaceSection.mine,
+      WorkspaceSection.settings,
+    ];
+    final selected = sectionForLocation(tab.location, compact: false);
+    final atSelectedDestination = switch (selected) {
+      WorkspaceSection.featured => false,
+      WorkspaceSection.mine => tab.isAccount,
+      WorkspaceSection.settings => tab.isSettings,
+      _ => tab.isBrowse,
+    };
+    return LiquidGlassVerticalTabBar<WorkspaceSection>(
+      key: const ValueKey('workspace-right-status-navigation'),
+      items: [
+        for (final item in sections)
+          LiquidGlassTabItem<WorkspaceSection>(
+            value: item,
+            label: item.label,
+            icon: _sectionIcon(item, selected: false),
+            selectedIcon: _sectionIcon(item, selected: true),
+            key: ValueKey('workspace-right-${item.name}'),
+          ),
+      ],
+      selected: sections.contains(selected) ? selected : null,
+      atSelectedDestination: atSelectedDestination,
+      onSelected: (item) => _selectSection(item, compact: false),
     );
   }
 

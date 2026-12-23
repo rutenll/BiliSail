@@ -181,6 +181,82 @@ void main() {
         expect(selected, 'mine');
       },
     );
+
+    testWidgets(
+      'LiquidGlassVerticalTabBar renders cleanly in Light/Dark and scrubs vertically',
+      (tester) async {
+        for (final theme in [BiliTheme.light(), BiliTheme.dark()]) {
+          String selected = 'home';
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              home: StatefulBuilder(
+                builder: (context, setState) => LiquidGlassScope(
+                  enabled: true,
+                  nativeBackingAvailable: false,
+                  reduceTransparency: false,
+                  child: Scaffold(
+                    body: Align(
+                      alignment: Alignment.bottomRight,
+                      child: SizedBox(
+                        width: 76,
+                        height: 320,
+                        child: Center(
+                          child: LiquidGlassVerticalTabBar<String>(
+                            items: const [
+                              LiquidGlassTabItem(
+                                value: 'home',
+                                label: '首页',
+                                icon: Icons.home_outlined,
+                                selectedIcon: Icons.home_rounded,
+                                key: ValueKey('vtab-home'),
+                              ),
+                              LiquidGlassTabItem(
+                                value: 'dynamic',
+                                label: '动态',
+                                icon: Icons.bolt_outlined,
+                                selectedIcon: Icons.bolt_rounded,
+                                key: ValueKey('vtab-dynamic'),
+                              ),
+                              LiquidGlassTabItem(
+                                value: 'mine',
+                                label: '我的',
+                                icon: Icons.person_outline,
+                                selectedIcon: Icons.person_rounded,
+                                key: ValueKey('vtab-mine'),
+                              ),
+                            ],
+                            selected: selected,
+                            atSelectedDestination: true,
+                            onSelected: (value) =>
+                                setState(() => selected = value),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+
+          await tester.tap(find.byKey(const ValueKey('vtab-dynamic')));
+          await tester.pumpAndSettle();
+          expect(selected, 'dynamic');
+
+          final start = tester.getCenter(
+            find.byKey(const ValueKey('vtab-home')),
+          );
+          final end = tester.getCenter(find.byKey(const ValueKey('vtab-mine')));
+          final gesture = await tester.startGesture(start);
+          await gesture.moveTo(end);
+          await tester.pump();
+          await gesture.up();
+          await tester.pumpAndSettle();
+          expect(selected, 'mine');
+        }
+      },
+    );
   });
 
   group('iPhone Duo foldable layouts', () {

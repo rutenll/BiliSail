@@ -243,7 +243,14 @@ final class _PagingTabStripState<T extends Object>
           _itemKeys.putIfAbsent(tab, GlobalKey.new),
       ];
 
-      return CustomPaint(
+      final activeForeground = glass
+          ? (dark ? const Color(0xFF14161A) : colors.primary)
+          : colors.primary;
+      final inactiveForeground = glass
+          ? (dark ? const Color(0xDDDCE2EC) : const Color(0xCC2C333D))
+          : inactive;
+
+      final strip = CustomPaint(
         painter: glass && widget.value != null
             ? _LiquidGlassTabPillPainter(
                 rowKey: _rowKey,
@@ -286,7 +293,11 @@ final class _PagingTabStripState<T extends Object>
                             ? WidgetStatePropertyAll(fillColor(index))
                             : null,
                         foregroundColor: WidgetStatePropertyAll(
-                          Color.lerp(inactive, colors.primary, weight(index)),
+                          Color.lerp(
+                            inactiveForeground,
+                            activeForeground,
+                            weight(index),
+                          ),
                         ),
                       ),
                       child:
@@ -307,6 +318,21 @@ final class _PagingTabStripState<T extends Object>
                 ),
               ),
           ],
+        ),
+      );
+      if (!glass) return strip;
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: dark ? const Color(0x4D1E222B) : const Color(0x140E1726),
+          borderRadius: const BorderRadius.all(Radius.circular(999)),
+          border: Border.all(
+            color: dark ? const Color(0x28FFFFFF) : const Color(0x99FFFFFF),
+            width: 0.8,
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+          child: strip,
         ),
       );
     },
@@ -452,46 +478,39 @@ final class _LiquidGlassTabPillPainter extends CustomPainter {
       );
     canvas.drawRRect(rrect.shift(Offset(0, 1.5 + stretchPulse)), shadowPaint);
 
-    // Translucent crystal glass fill with subtle primary accent & sheen.
+    // High-contrast crisp floating pill matching Apple iOS 26/27 segmented
+    // glass headers in both Light and Dark themes.
     final fillPaint = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: dark
-            ? [
-                Color.lerp(
-                  const Color(0x36FFFFFF),
-                  primary.withValues(alpha: 0.24),
-                  0.30,
-                )!,
-                const Color(0x18FFFFFF),
-              ]
-            : [
-                Color.lerp(
-                  const Color(0x92FFFFFF),
-                  primary.withValues(alpha: 0.14),
-                  0.22,
-                )!,
-                const Color(0x46FFFFFF),
-              ],
+            ? const [Color(0xFAFFFFFF), Color(0xEBEEF2F8)]
+            : const [Color(0xFFFFFFFF), Color(0xF5F8FBFF)],
       ).createShader(rect);
     canvas.drawRRect(rrect, fillPaint);
 
     // Crisp Fresnel specular rim highlighting top-left & bottom-right bevels.
     final rimPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0 + stretchPulse * 0.25
+      ..strokeWidth = 0.9 + stretchPulse * 0.25
       ..shader = LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [
-          tokens.specularTop,
-          tokens.specularTop.withValues(alpha: dark ? 0.12 : 0.22),
-          tokens.specularBottom,
-        ],
+        colors: dark
+            ? [
+                const Color(0xFFFFFFFF),
+                const Color(0x66FFFFFF),
+                const Color(0xAAFFFFFF),
+              ]
+            : [
+                tokens.specularTop,
+                primary.withValues(alpha: 0.14),
+                tokens.specularBottom,
+              ],
         stops: const [0.0, 0.50, 1.0],
       ).createShader(rect);
-    canvas.drawRRect(rrect.deflate(0.5), rimPaint);
+    canvas.drawRRect(rrect.deflate(0.45), rimPaint);
   }
 
   @override
