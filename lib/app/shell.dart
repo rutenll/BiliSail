@@ -2453,7 +2453,7 @@ final class _BiliAppShellState extends State<BiliAppShell>
     final content = LayoutBuilder(
       builder: (context, constraints) {
         final compactTools = constraints.maxHeight < 430;
-        final compactVertical = constraints.maxHeight < 680;
+        final compactVertical = glass && constraints.maxHeight < 680;
         return Column(
           key: const ValueKey('workspace-side-navigation'),
           children: [
