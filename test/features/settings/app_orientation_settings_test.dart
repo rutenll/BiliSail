@@ -318,14 +318,27 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('应用方向'), findsOneWidget);
-      final automatic = find.widgetWithText(ChoiceChip, '自动').first;
+      final orientationControl = find.ancestor(
+        of: find.text('应用方向'),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget.runtimeType.toString().startsWith('SettingChoice<'),
+        ),
+      );
+      final automatic = find.descendant(
+        of: orientationControl,
+        matching: find.widgetWithText(ChoiceChip, '自动'),
+      );
       expect(tester.widget<ChoiceChip>(automatic).selected, isTrue);
       for (final (label, orientation) in [
         ('竖屏', AppOrientationPreference.portrait),
         ('横屏', AppOrientationPreference.landscape),
         ('自动', AppOrientationPreference.automatic),
       ]) {
-        final choice = find.widgetWithText(ChoiceChip, label).first;
+        final choice = find.descendant(
+          of: orientationControl,
+          matching: find.widgetWithText(ChoiceChip, label),
+        );
         await tester.ensureVisible(choice);
         await tester.pumpAndSettle();
         await tester.tap(choice);
